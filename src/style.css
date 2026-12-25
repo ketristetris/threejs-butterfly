@@ -132,11 +132,39 @@ body {
   background: rgba(16, 28, 52, 0.72);
 }
 
+/* Dedicated container keeps lil-gui cleanly below the top-right HUD */
+.debug-container {
+  position: fixed;
+  top: 66px;
+  right: 24px;
+  max-height: calc(100vh - 166px);
+  overflow-y: auto;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  z-index: 20;
+}
+
+.debug-container.is-hidden {
+  display: none;
+}
+
+.debug-container::-webkit-scrollbar {
+  width: 5px;
+}
+
+.debug-container::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+}
+
 /* Custom Glassmorphic lil-gui Theme */
-.lil-gui.root.butterfly-debug-gui {
-  --background-color: rgba(10, 15, 30, 0.74);
+.debug-container .lil-gui.root.butterfly-debug-gui {
+  --background-color: rgba(10, 15, 30, 0.78);
   --text-color: rgba(235, 241, 255, 0.9);
-  --title-background-color: rgba(18, 27, 50, 0.85);
+  --title-background-color: rgba(18, 27, 50, 0.88);
   --title-text-color: #f4f7ff;
   --widget-color: rgba(255, 255, 255, 0.09);
   --hover-color: rgba(255, 255, 255, 0.16);
@@ -149,34 +177,7 @@ body {
   --padding: 6px;
   --spacing: 5px;
   --widget-height: 21px;
-
-  position: fixed;
-  top: 64px;
-  right: 24px;
-  max-height: calc(100vh - 154px);
-  overflow-y: auto;
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
-  z-index: 20;
-  transition: opacity 0.2s ease, transform 0.2s ease;
-}
-
-.lil-gui.root.butterfly-debug-gui.is-hidden {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-8px);
-}
-
-.lil-gui.root.butterfly-debug-gui::-webkit-scrollbar {
-  width: 5px;
-}
-
-.lil-gui.root.butterfly-debug-gui::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.18);
-  border-radius: 999px;
+  position: static;
 }
 
 /* Bottom HUD */
@@ -340,7 +341,7 @@ body {
     display: none;
   }
 
-  .lil-gui.root.butterfly-debug-gui {
+  .debug-container {
     top: 56px;
     right: 12px;
     max-width: calc(100vw - 24px);

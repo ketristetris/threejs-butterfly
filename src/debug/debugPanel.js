@@ -6,6 +6,7 @@ import * as THREE from 'three';
  * physics, morph, color, and camera parameter in real time.
  */
 export function createDebugPanel({
+  container,
   config,
   defaults,
   palettes,
@@ -18,7 +19,7 @@ export function createDebugPanel({
   state,
   actions,
 }) {
-  const gui = new GUI({ title: 'Debug Settings', width: 292 });
+  const gui = new GUI({ title: 'Debug Settings', width: 292, container });
   gui.domElement.classList.add('butterfly-debug-gui');
 
   // Keep references to controllers that need visual refresh when HUD buttons/presets change

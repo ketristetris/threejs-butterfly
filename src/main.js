@@ -54,6 +54,7 @@ const stateButtons = Array.from(document.querySelectorAll('[data-state]'));
 const swatchButtons = Array.from(document.querySelectorAll('[data-palette]'));
 const replayBtn = document.getElementById('btn-replay');
 const debugToggleBtn = document.getElementById('btn-debug-toggle');
+const debugContainerEl = document.getElementById('debug-container');
 
 const initialPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 const initialParticleCount = selectAdaptiveParticleCount();
@@ -291,8 +292,9 @@ function resetCamera() {
   controls.update();
 }
 
-// Create comprehensive Debug Panel (lil-gui)
+// Create comprehensive Debug Panel (lil-gui) inside positioned container
 const debugPanel = createDebugPanel({
+  container: debugContainerEl,
   config,
   defaults: DEFAULTS,
   palettes: PALETTES,
@@ -316,7 +318,8 @@ const debugPanel = createDebugPanel({
 let debugVisible = true;
 function setDebugVisible(visible) {
   debugVisible = visible;
-  debugPanel.gui.domElement.classList.toggle('is-hidden', !visible);
+  debugContainerEl?.classList.toggle('is-hidden', !visible);
+  debugPanel.gui.show(visible);
   debugToggleBtn?.classList.toggle('active', visible);
 }
 setDebugVisible(true);
