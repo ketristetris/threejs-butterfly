@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createButterflyParticleGeometry } from './geometry/butterflySampler.js';
+import { createDebugPanel } from './debug/debugPanel.js';
 import vertexShader from './shaders/particles.vert.glsl?raw';
 import fragmentShader from './shaders/particles.frag.glsl?raw';
 import './style.css';
@@ -40,9 +41,9 @@ const PALETTES = {
 function selectAdaptiveParticleCount() {
   const isSmallScreen = window.innerWidth < 768;
   const cores = navigator.hardwareConcurrency || 4;
-  if (isSmallScreen || cores <= 4) return 28000;
+  if (isSmallScreen || cores <= 4) return 25000;
   if (cores >= 8) return 54000;
-  return 42000;
+  return 40000;
 }
 
 const canvas = document.getElementById('scene');
@@ -52,6 +53,61 @@ const sliderEl = document.getElementById('morph-slider');
 const stateButtons = Array.from(document.querySelectorAll('[data-state]'));
 const swatchButtons = Array.from(document.querySelectorAll('[data-palette]'));
 const replayBtn = document.getElementById('btn-replay');
+const debugToggleBtn = document.getElementById('btn-debug-toggle');
+
+const initialPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+const initialParticleCount = selectAdaptiveParticleCount();
+const initialPalette = PALETTES.morpho;
+
+// Centralized live configuration (shared between runtime and Debug Panel)
+const DEFAULTS = {
+  particleCount: initialParticleCount,
+  baseSize: window.innerWidth < 768 ? 1.25 : 1.15,
+  alphaMult: 1.0,
+  glowBoost: 0.42,
+  additiveBlending: true,
+  pixelRatio: initialPixelRatio,
+
+  autoSequence: true,
+  assembleProgress: 0,
+  ringProgress: 0,
+  assembleSpeed: 1.1,
+  ringMorphSpeed: 1.05,
+  butterflyHoldSec: 3.2,
+  swirlStrength: 1.45,
+  turbulence: 1.15,
+
+  flapSpeed: 2.85,
+  flapAmp: 0.68,
+  hoverAmp: 0.13,
+  tipLag: 0.44,
+  pitchX: -0.14,
+
+  ringSpinSpeed: 0.38,
+  ringTiltX: 0.68,
+  ringTiltZ: -0.24,
+  ringScale: 1.0,
+  ringWobble: 0.11,
+
+  palette: 'morpho',
+  colorPrimary: `#${initialPalette.primary.getHexString()}`,
+  colorSecondary: `#${initialPalette.secondary.getHexString()}`,
+  colorAccent: `#${initialPalette.accent.getHexString()}`,
+  colorBody: `#${initialPalette.body.getHexString()}`,
+  bgCenter: '#0b132b',
+  bgEdge: '#04060d',
+  shimmerSpeed: 1.8,
+
+  cursorEnabled: true,
+  cursorRadius: 1.55,
+  cursorStrength: 1.0,
+  autoRotate: true,
+  autoRotateSpeed: 0.38,
+  cameraFov: 45,
+  showBottomHud: true,
+};
+
+const config = { ...DEFAULTS };
 
 // High-performance renderer: MSAA off (soft additive shader particles don't need it)
 const renderer = new THREE.WebGLRenderer({
@@ -60,14 +116,13 @@ const renderer = new THREE.WebGLRenderer({
   alpha: true,
   powerPreference: 'high-performance',
 });
-const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-renderer.setPixelRatio(pixelRatio);
+renderer.setPixelRatio(config.pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 
 const scene = new THREE.Scene();
 
 const camera = new THREE.PerspectiveCamera(
-  45,
+  config.cameraFov,
   window.innerWidth / window.innerHeight,
   0.1,
   60
@@ -80,28 +135,48 @@ controls.dampingFactor = 0.055;
 controls.enablePan = false;
 controls.minDistance = 3.2;
 controls.maxDistance = 15.0;
-controls.autoRotate = true;
-controls.autoRotateSpeed = 0.38;
+controls.autoRotate = config.autoRotate;
+controls.autoRotateSpeed = config.autoRotateSpeed;
 
 // Build single GPU particle system
-const particleCount = selectAdaptiveParticleCount();
-if (perfCountEl) {
-  perfCountEl.textContent = `${Math.round(particleCount / 1000)}k GPU pts`;
+function updatePerfCountLabel(count) {
+  if (perfCountEl) {
+    perfCountEl.textContent = `${Math.round(count / 1000)}k GPU pts`;
+  }
 }
+updatePerfCountLabel(config.particleCount);
 
-const geometry = createButterflyParticleGeometry(particleCount);
-const initialPalette = PALETTES.morpho;
+let geometry = createButterflyParticleGeometry(config.particleCount);
 
 const uniforms = {
   uTime: { value: 0 },
   uAssemble: { value: 0 },
   uRingMorph: { value: 0 },
-  uPixelRatio: { value: pixelRatio },
-  uBaseSize: { value: window.innerWidth < 768 ? 1.25 : 1.15 },
-  uFlapSpeed: { value: 2.85 },
-  uFlapAmp: { value: 0.68 },
+  uPixelRatio: { value: config.pixelRatio },
+  uBaseSize: { value: config.baseSize },
+  uAlphaMult: { value: config.alphaMult },
+  uGlowBoost: { value: config.glowBoost },
+
+  uFlapSpeed: { value: config.flapSpeed },
+  uFlapAmp: { value: config.flapAmp },
+  uHoverAmp: { value: config.hoverAmp },
+  uTipLag: { value: config.tipLag },
+
+  uRingSpinSpeed: { value: config.ringSpinSpeed },
+  uRingTiltX: { value: config.ringTiltX },
+  uRingTiltZ: { value: config.ringTiltZ },
+  uRingScale: { value: config.ringScale },
+  uRingWobble: { value: config.ringWobble },
+
+  uSwirlStrength: { value: config.swirlStrength },
+  uTurbulence: { value: config.turbulence },
+  uShimmerSpeed: { value: config.shimmerSpeed },
+
   uMouse3D: { value: new THREE.Vector3(999, 999, 999) },
   uMouseActive: { value: 0 },
+  uMouseRadius: { value: config.cursorRadius },
+  uMouseStrength: { value: config.cursorStrength },
+
   uColorPrimary: { value: initialPalette.primary.clone() },
   uColorSecondary: { value: initialPalette.secondary.clone() },
   uColorAccent: { value: initialPalette.accent.clone() },
@@ -119,25 +194,24 @@ const material = new THREE.ShaderMaterial({
 });
 
 const particles = new THREE.Points(geometry, material);
-particles.rotation.x = -0.14;
+particles.rotation.x = config.pitchX;
 scene.add(particles);
 
 // --- Animation & Automatic Sequence State ---
-// Auto sequence on load & Replay:
-//   1. Nebula -> Butterfly (~3.6s)
-//   2. Hold Butterfly flapping (~3.2s)
-//   3. Butterfly -> Sculpted 3D Ring (~3.2s)
-const BUTTERFLY_HOLD_SECONDS = 3.2;
-
 const state = {
   assembleCurrent: 0,
   assembleTarget: 1,
   ringCurrent: 0,
   ringTarget: 0,
-  autoSequence: true,
+  autoSequence: config.autoSequence,
   butterflyHoldElapsed: 0,
   manualScrub: false,
-  targetPalette: initialPalette,
+  targetPalette: {
+    primary: initialPalette.primary.clone(),
+    secondary: initialPalette.secondary.clone(),
+    accent: initialPalette.accent.clone(),
+    body: initialPalette.body.clone(),
+  },
 };
 
 function setActiveStateButton(name) {
@@ -146,9 +220,18 @@ function setActiveStateButton(name) {
   });
 }
 
+function syncHudFromState() {
+  const combined = state.assembleCurrent * 0.5 + state.ringCurrent * 0.5;
+  if (sliderEl) sliderEl.value = combined.toFixed(3);
+  if (combined < 0.25) setActiveStateButton('scatter');
+  else if (combined < 0.75) setActiveStateButton('butterfly');
+  else setActiveStateButton('ring');
+}
+
 function transitionTo(mode) {
   state.manualScrub = false;
   state.autoSequence = false;
+  config.autoSequence = false;
   state.butterflyHoldElapsed = 0;
 
   if (mode === 'butterfly') {
@@ -162,35 +245,98 @@ function transitionTo(mode) {
     state.ringTarget = 0;
   }
   setActiveStateButton(mode);
+  debugPanel?.refreshAll();
 }
 
 function replaySequence() {
   state.manualScrub = false;
   state.autoSequence = true;
+  config.autoSequence = true;
   state.butterflyHoldElapsed = 0;
   state.assembleCurrent = 0;
   state.assembleTarget = 1;
   state.ringCurrent = 0;
   state.ringTarget = 0;
+  config.assembleProgress = 0;
+  config.ringProgress = 0;
   uniforms.uAssemble.value = 0;
   uniforms.uRingMorph.value = 0;
   setActiveStateButton('butterfly');
+  debugPanel?.refreshAll();
 }
 
-// UI event bindings
+function applyPalette(key) {
+  const pal = PALETTES[key];
+  if (!pal) return;
+  state.targetPalette.primary.copy(pal.primary);
+  state.targetPalette.secondary.copy(pal.secondary);
+  state.targetPalette.accent.copy(pal.accent);
+  state.targetPalette.body.copy(pal.body);
+  document.documentElement.style.setProperty('--accent', pal.dot);
+  swatchButtons.forEach((b) => b.classList.toggle('active', b.dataset.palette === key));
+  debugPanel?.syncColors(key, pal);
+}
+
+function rebuildParticles(count) {
+  const oldGeometry = geometry;
+  geometry = createButterflyParticleGeometry(count);
+  particles.geometry = geometry;
+  oldGeometry.dispose();
+  updatePerfCountLabel(count);
+}
+
+function resetCamera() {
+  camera.position.set(0, 0.35, 7.6);
+  controls.target.set(0, 0, 0);
+  controls.update();
+}
+
+// Create comprehensive Debug Panel (lil-gui)
+const debugPanel = createDebugPanel({
+  config,
+  defaults: DEFAULTS,
+  palettes: PALETTES,
+  uniforms,
+  material,
+  particles,
+  renderer,
+  camera,
+  controls,
+  state,
+  actions: {
+    rebuildParticles,
+    applyPalette,
+    transitionTo,
+    replaySequence,
+    resetCamera,
+    syncHudFromState,
+  },
+});
+
+let debugVisible = true;
+function setDebugVisible(visible) {
+  debugVisible = visible;
+  debugPanel.gui.domElement.classList.toggle('is-hidden', !visible);
+  debugToggleBtn?.classList.toggle('active', visible);
+}
+setDebugVisible(true);
+
+debugToggleBtn?.addEventListener('click', () => {
+  setDebugVisible(!debugVisible);
+});
+
+// Bottom HUD event bindings
 stateButtons.forEach((btn) => {
   btn.addEventListener('click', () => transitionTo(btn.dataset.state));
 });
 
 replayBtn?.addEventListener('click', replaySequence);
 
-// Single Form slider scrubs the complete journey:
-//   0.00 -> 0.50 : Dispersed Nebula -> Butterfly
-//   0.50 -> 1.00 : Butterfly -> 3D Ring
 sliderEl?.addEventListener('input', (e) => {
   const val = parseFloat(e.target.value);
   state.manualScrub = true;
   state.autoSequence = false;
+  config.autoSequence = false;
 
   const assembleVal = Math.min(1, val * 2);
   const ringVal = Math.max(0, (val - 0.5) * 2);
@@ -200,29 +346,28 @@ sliderEl?.addEventListener('input', (e) => {
   state.ringCurrent = ringVal;
   state.ringTarget = ringVal;
 
+  config.assembleProgress = assembleVal;
+  config.ringProgress = ringVal;
+
   uniforms.uAssemble.value = assembleVal;
   uniforms.uRingMorph.value = ringVal;
 
-  if (val < 0.25) setActiveStateButton('scatter');
-  else if (val < 0.75) setActiveStateButton('butterfly');
-  else setActiveStateButton('ring');
+  syncHudFromState();
 });
 
 swatchButtons.forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const key = btn.dataset.palette;
-    const pal = PALETTES[key];
-    if (!pal) return;
-    state.targetPalette = pal;
-    document.documentElement.style.setProperty('--accent', pal.dot);
-    swatchButtons.forEach((b) => b.classList.toggle('active', b === btn));
-  });
+  btn.addEventListener('click', () => applyPalette(btn.dataset.palette));
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && e.target.tagName !== 'INPUT') {
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+  if (e.code === 'Space') {
     e.preventDefault();
     replaySequence();
+  } else if (e.code === 'KeyD' || e.code === 'KeyH') {
+    setDebugVisible(!debugVisible);
   }
 });
 
@@ -255,15 +400,13 @@ window.addEventListener('pointerleave', () => {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const pr = Math.min(window.devicePixelRatio || 1, 2);
 
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 
-  renderer.setPixelRatio(pr);
+  renderer.setPixelRatio(config.pixelRatio);
   renderer.setSize(w, h);
-  uniforms.uPixelRatio.value = pr;
-  uniforms.uBaseSize.value = w < 768 ? 1.25 : 1.15;
+  uniforms.uPixelRatio.value = config.pixelRatio;
 });
 
 // --- Visibility-Aware Optimized Render Loop ---
@@ -289,33 +432,34 @@ function animate(now) {
   uniforms.uTime.value += dt;
 
   if (!state.manualScrub) {
-    // 1. Ease nebula <-> assembled shape
-    const assembleRate = state.assembleTarget > state.assembleCurrent ? 1.1 : 1.65;
+    const assembleRate =
+      state.assembleTarget > state.assembleCurrent
+        ? config.assembleSpeed
+        : config.assembleSpeed * 1.5;
     state.assembleCurrent +=
       (state.assembleTarget - state.assembleCurrent) * (1 - Math.exp(-assembleRate * dt));
     if (Math.abs(state.assembleTarget - state.assembleCurrent) < 0.0008) {
       state.assembleCurrent = state.assembleTarget;
     }
     uniforms.uAssemble.value = state.assembleCurrent;
+    config.assembleProgress = state.assembleCurrent;
 
-    // 2. Auto-advance from Butterfly -> Ring after a brief showcase hold
     if (state.autoSequence && state.assembleCurrent >= 0.985 && state.ringTarget < 0.5) {
       state.butterflyHoldElapsed += dt;
-      if (state.butterflyHoldElapsed >= BUTTERFLY_HOLD_SECONDS) {
+      if (state.butterflyHoldElapsed >= config.butterflyHoldSec) {
         state.ringTarget = 1;
         state.autoSequence = false;
         setActiveStateButton('ring');
       }
     }
 
-    // 3. Ease butterfly <-> sculpted 3D ring
-    const ringRate = 1.05;
     state.ringCurrent +=
-      (state.ringTarget - state.ringCurrent) * (1 - Math.exp(-ringRate * dt));
+      (state.ringTarget - state.ringCurrent) * (1 - Math.exp(-config.ringMorphSpeed * dt));
     if (Math.abs(state.ringTarget - state.ringCurrent) < 0.0008) {
       state.ringCurrent = state.ringTarget;
     }
     uniforms.uRingMorph.value = state.ringCurrent;
+    config.ringProgress = state.ringCurrent;
 
     if (sliderEl) {
       const combinedProgress = state.assembleCurrent * 0.5 + state.ringCurrent * 0.5;
@@ -331,7 +475,7 @@ function animate(now) {
   uniforms.uColorBody.value.lerp(state.targetPalette.body, colorLerp);
 
   // Update 3D pointer repulsion in particle-local coordinates
-  const pointerFresh = pointerInside && now - lastPointerMove < 1800;
+  const pointerFresh = config.cursorEnabled && pointerInside && now - lastPointerMove < 1800;
   const targetActive = pointerFresh ? 1 : 0;
   uniforms.uMouseActive.value +=
     (targetActive - uniforms.uMouseActive.value) * (1 - Math.exp(-7.0 * dt));

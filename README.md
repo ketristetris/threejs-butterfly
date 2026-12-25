@@ -5,9 +5,9 @@ An optimized Three.js WebGL particle animation where tens of thousands of GPU-dr
 ## Highlights
 
 - **100% GPU-animated (`ShaderMaterial`)** — nebula assembly, organic butterfly wing flapping, swirling butterfly-to-ring transformation, and 3D cursor repulsion all run in custom GLSL shaders with zero per-frame CPU buffer updates.
-- **Single draw call** — renders 28k–54k particles (adaptively scaled to hardware) in a single `THREE.Points` draw call with additive blending, disabled depth writes, early circular fragment discard, and capped DPR.
-- **Automatic sequence (`Nebula → Butterfly → Ring`)** — forms the 3D butterfly, showcases its wingbeat for ~3.2 seconds, then streams particles into a sculpted beveled 3D ring with sparkling micro-pavé accents.
-- **Interactive controls** — switch directly between **Butterfly**, **Ring**, and **Disperse**, press **Replay** (`Space`) for the full sequence, scrub **Form** across all stages, or switch color palettes (*Morpho*, *Monarch*, *Aurora*, *Gold*).
+- **Single draw call** — renders 25k–54k particles (adaptively scaled to hardware, configurable up to 100k in the debug window) in a single `THREE.Points` draw call.
+- **Automatic sequence (`Nebula → Butterfly → Ring`)** — forms the 3D butterfly, showcases its wingbeat, then streams particles into a sculpted beveled 3D ring with sparkling micro-pavé accents.
+- **Full Debug Settings window (`lil-gui`)** — toggle with the **Debug** button or `D` / `H` key to tune particle count, size, brightness, morph speeds, wing physics, ring tilt/spin/scale, custom colors, background gradient, cursor repulsion, and camera FOV live.
 
 ## Getting Started
 
@@ -22,3 +22,7 @@ npm run dev
 npm run build
 npm run preview
 ```
+
+## GitHub Pages Deployment
+
+A GitHub Actions workflow (`.github/workflows/deploy.yml`) is included. Enable **Settings → Pages → Source: GitHub Actions** once in the repository settings, and every push to `main` deploys automatically.

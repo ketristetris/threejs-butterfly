@@ -48,6 +48,13 @@ body {
   z-index: 10;
 }
 
+.hud-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -96,6 +103,80 @@ body {
 #perf-fps {
   color: var(--text-main);
   font-weight: 500;
+}
+
+.debug-toggle-btn {
+  appearance: none;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.debug-toggle-btn:hover {
+  color: var(--text-main);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.debug-toggle-btn.active {
+  color: var(--accent);
+  border-color: rgba(56, 232, 255, 0.35);
+  background: rgba(16, 28, 52, 0.72);
+}
+
+/* Custom Glassmorphic lil-gui Theme */
+.lil-gui.root.butterfly-debug-gui {
+  --background-color: rgba(10, 15, 30, 0.74);
+  --text-color: rgba(235, 241, 255, 0.9);
+  --title-background-color: rgba(18, 27, 50, 0.85);
+  --title-text-color: #f4f7ff;
+  --widget-color: rgba(255, 255, 255, 0.09);
+  --hover-color: rgba(255, 255, 255, 0.16);
+  --focus-color: rgba(255, 255, 255, 0.22);
+  --number-color: var(--accent);
+  --string-color: #a5f3fc;
+  --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-size: 11.5px;
+  --input-font-size: 11.5px;
+  --padding: 6px;
+  --spacing: 5px;
+  --widget-height: 21px;
+
+  position: fixed;
+  top: 64px;
+  right: 24px;
+  max-height: calc(100vh - 154px);
+  overflow-y: auto;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  z-index: 20;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.lil-gui.root.butterfly-debug-gui.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-8px);
+}
+
+.lil-gui.root.butterfly-debug-gui::-webkit-scrollbar {
+  width: 5px;
+}
+
+.lil-gui.root.butterfly-debug-gui::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
 }
 
 /* Bottom HUD */
@@ -257,6 +338,12 @@ body {
 
   .perf-badge {
     display: none;
+  }
+
+  .lil-gui.root.butterfly-debug-gui {
+    top: 56px;
+    right: 12px;
+    max-width: calc(100vw - 24px);
   }
 
   .controls-panel {
