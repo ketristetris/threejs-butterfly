@@ -104,34 +104,27 @@ function sampleContourIndex(cdf, u) {
   return lo;
 }
 
-/**
- * Forewing (right side, x >= 0) — anatomical Morpho / Swallowtail proportions.
- */
 function createForewingContour() {
   const origin = { x: 0.14, y: 0.24 };
   const segments = [
-    // 0: Leading edge (costa) sweeping up to graceful apex
     [
       { x: 0.08, y: 0.36 },
       { x: 0.86, y: 1.24 },
       { x: 1.92, y: 1.88 },
       { x: 2.66, y: 1.56 },
     ],
-    // 1: Outer margin (termen) descending with delicate scallops
     [
       { x: 2.66, y: 1.56 },
       { x: 2.82, y: 1.04 },
       { x: 2.40, y: 0.34 },
       { x: 1.86, y: -0.18 },
     ],
-    // 2: Inner margin (dorsum) curving back to thorax
     [
       { x: 1.86, y: -0.18 },
       { x: 1.24, y: -0.26 },
       { x: 0.56, y: -0.08 },
       { x: 0.08, y: 0.04 },
     ],
-    // 3: Thorax root closure
     [
       { x: 0.08, y: 0.04 },
       { x: 0.08, y: 0.15 },
@@ -142,7 +135,6 @@ function createForewingContour() {
 
   const scallopFn = (seg, t) => {
     if (seg === 1) {
-      // Gentle 6-wave scalloped outer margin
       return Math.sin(t * Math.PI) * (0.045 * Math.sin(t * Math.PI * 11));
     }
     return 0;
@@ -151,34 +143,27 @@ function createForewingContour() {
   return buildWingContour(origin, segments, scallopFn, 100);
 }
 
-/**
- * Hindwing (right side, x >= 0) — scalloped silhouette with graceful tail lobe.
- */
 function createHindwingContour() {
   const origin = { x: 0.11, y: -0.20 };
   const segments = [
-    // 0: Upper edge tucked softly behind forewing
     [
       { x: 0.08, y: 0.02 },
       { x: 0.82, y: 0.06 },
       { x: 1.46, y: -0.06 },
       { x: 1.78, y: -0.36 },
     ],
-    // 1: Outer scalloped margin with elegant lower swallowtail sweep
     [
       { x: 1.78, y: -0.36 },
       { x: 1.90, y: -0.88 },
       { x: 1.56, y: -1.42 },
       { x: 0.96, y: -1.72 },
     ],
-    // 2: Inner anal margin returning toward abdomen
     [
       { x: 0.96, y: -1.72 },
       { x: 0.52, y: -1.62 },
       { x: 0.24, y: -1.04 },
       { x: 0.08, y: -0.44 },
     ],
-    // 3: Thorax/abdomen root closure
     [
       { x: 0.08, y: -0.44 },
       { x: 0.08, y: -0.28 },
@@ -190,7 +175,6 @@ function createHindwingContour() {
   const scallopFn = (seg, t) => {
     if (seg === 1) {
       const wave = Math.sin(t * Math.PI) * (0.055 * Math.sin(t * Math.PI * 9));
-      // Subtle graceful swallowtail projection near t ~ 0.68
       const tailDist = (t - 0.68) / 0.085;
       const tail = 0.26 * Math.exp(-tailDist * tailDist);
       return wave + tail;
@@ -201,11 +185,7 @@ function createHindwingContour() {
   return buildWingContour(origin, segments, scallopFn, 100);
 }
 
-/**
- * Anatomical vein Bezier definitions for right forewing and hindwing.
- */
 const FOREWING_VEINS = [
-  // Discal cell upper & lower ribs
   [
     { x: 0.12, y: 0.31 },
     { x: 0.62, y: 0.64 },
@@ -218,7 +198,6 @@ const FOREWING_VEINS = [
     { x: 1.05, y: 0.44 },
     { x: 1.44, y: 0.58 },
   ],
-  // Radiating veins to apex and outer margin
   [
     { x: 0.85, y: 0.78 },
     { x: 1.45, y: 1.18 },
@@ -297,11 +276,104 @@ const HINDWING_VEINS = [
 ];
 
 /**
+ * Samples a sculpted 3D luxury band ring (comfort-fit chamfered band +
+ * luminous beveled rim ridges + delicate central pavé sparkle line).
+ * Built in local XZ plane (symmetry axis = Y) so the shader can spin it
+ * cleanly around its own axis and present it at a graceful 3D angle.
+ */
+function sampleSculptedRingPoint(rng, isDust) {
+  if (isDust) {
+    // Soft ambient halo orbiting around the ring
+    const ang = rng() * Math.PI * 2;
+    const rad = 2.45 + Math.pow(rng(), 0.7) * 3.6;
+    const y = (rng() - 0.5) * 2.8;
+    return {
+      x: Math.cos(ang) * rad,
+      y,
+      z: Math.sin(ang) * rad,
+      accent: rng() > 0.65 ? 0.9 : 0.25,
+    };
+  }
+
+  const R = 1.92; // Major ring radius
+  const halfH = 0.32; // Half band height (total height = 0.64)
+  const halfT = 0.135; // Half radial thickness (total thickness = 0.27)
+  const theta = rng() * Math.PI * 2;
+  const feature = rng();
+
+  let r = R;
+  let y = 0;
+  let accent = 0.2;
+
+  if (feature < 0.32) {
+    // 1. Crisp luminous beveled rim ridges (top/bottom outer & inner edges)
+    const topSign = rng() < 0.5 ? 1 : -1;
+    const outSign = rng() < 0.68 ? 1 : -1;
+    const jitter = (rng() - 0.5) * 0.022;
+    r = R + outSign * (halfT - 0.015) + jitter;
+    y = topSign * (halfH - 0.015) + (rng() - 0.5) * 0.022;
+    accent = outSign > 0 ? 0.96 : 0.72;
+  } else if (feature < 0.74) {
+    // 2. Sculpted outer & inner comfort-fit band surfaces
+    const u = rng() * 2 - 1; // -1..1 across band height
+    const isOuter = rng() < 0.62;
+    // Slight convex dome profile on outer & inner walls
+    const profileBulge = Math.cos(u * Math.PI * 0.5) * 0.045;
+    if (isOuter) {
+      r = R + halfT + profileBulge + (rng() - 0.5) * 0.016;
+      accent = 0.22 + (1 - Math.abs(u)) * 0.22;
+    } else {
+      r = R - halfT - profileBulge * 0.55 + (rng() - 0.5) * 0.016;
+      accent = 0.12;
+    }
+    y = u * halfH;
+  } else if (feature < 0.88) {
+    // 3. Top and bottom flat beveled side walls
+    const topSign = rng() < 0.5 ? 1 : -1;
+    const v = rng() * 2 - 1; // inner -> outer across thickness
+    r = R + v * halfT;
+    y = topSign * (halfH + (1 - v * v) * 0.018) + (rng() - 0.5) * 0.012;
+    accent = 0.45 + Math.abs(v) * 0.35;
+  } else {
+    // 4. Central luminous channel + discrete micro-pavé sparkle clusters around the band
+    const pavéCount = 36;
+    if (rng() < 0.58) {
+      // Sparkling pavé points spaced evenly around the outer circumference
+      const idx = Math.floor(rng() * pavéCount);
+      const baseTheta = (idx / pavéCount) * Math.PI * 2;
+      const spread = (rng() - 0.5) * 0.032;
+      const tPave = baseTheta + spread;
+      const pRad = R + halfT + 0.055 + (rng() - 0.5) * 0.02;
+      const pY = (rng() - 0.5) * 0.07;
+      return {
+        x: Math.cos(tPave) * pRad,
+        y: pY,
+        z: Math.sin(tPave) * pRad,
+        accent: 1.0,
+      };
+    } else {
+      // Twin delicate engraved accent grooves flanking the center line
+      const grooveSign = rng() < 0.5 ? 1 : -1;
+      r = R + halfT + 0.042;
+      y = grooveSign * 0.115 + (rng() - 0.5) * 0.012;
+      accent = 0.88;
+    }
+  }
+
+  return {
+    x: Math.cos(theta) * r,
+    y,
+    z: Math.sin(theta) * r,
+    accent,
+  };
+}
+
+/**
  * Generates an optimized BufferGeometry containing all GPU attributes:
  *  - position  (vec3): 3D Butterfly target coordinates
  *  - aScatter  (vec3): Initial swirling cosmic nebula cloud coordinates
- *  - aSphere   (vec3): Secondary Fibonacci Chrysalis orb coordinates
- *  - aColorMix (vec3): [gradientFactor, accentWeight, role(0=body,0.5=dust,1=wing)]
+ *  - aRing     (vec3): Sculpted 3D Ring target coordinates
+ *  - aColorMix (vec4): [gradientFactor, butterflyAccent, role(0=body,0.5=dust,1=wing), ringAccent]
  *  - aMeta     (vec4): [wingSide(-1/0/+1), wingDistNorm, staggerDelay, particleSize]
  */
 export function createButterflyParticleGeometry(particleCount = 50000) {
@@ -311,11 +383,10 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
 
   const positions = new Float32Array(particleCount * 3);
   const scatter = new Float32Array(particleCount * 3);
-  const sphere = new Float32Array(particleCount * 3);
-  const colorMix = new Float32Array(particleCount * 3);
+  const ring = new Float32Array(particleCount * 3);
+  const colorMix = new Float32Array(particleCount * 4);
   const meta = new Float32Array(particleCount * 4);
 
-  // Particle budget breakdown (adds up to 1.0)
   const nForeMembrane = Math.floor(particleCount * 0.32);
   const nHindMembrane = Math.floor(particleCount * 0.20);
   const nWingEdges = Math.floor(particleCount * 0.16);
@@ -323,15 +394,11 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
   const nSpots = Math.floor(particleCount * 0.06);
   const nBody = Math.floor(particleCount * 0.06);
   const nAntennae = Math.floor(particleCount * 0.02);
-  // Remainder (~6%) = ambient glowing stardust halo
 
-  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-
-  // Helper to write common scatter + Fibonacci sphere positions for particle i
-  const writeAuxTargets = (i, bx, by, bz) => {
+  const writeAuxTargets = (i, bx, by, bz, isDust = false) => {
     const i3 = i * 3;
 
-    // 1. Swirling spiral cosmic nebula cloud (dramatic starting formation)
+    // 1. Swirling spiral cosmic nebula cloud
     const arm = i % 3;
     const armAngle = (arm / 3) * Math.PI * 2;
     const rad = 2.4 + Math.pow(rng(), 0.72) * 8.6;
@@ -343,24 +410,20 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
     scatter[i3 + 1] = spreadY + Math.sin(swirl * 1.5) * 0.85;
     scatter[i3 + 2] = Math.sin(swirl) * (rad + radialJitter) * 0.82 - 0.6;
 
-    // 2. Fibonacci luminous sphere (chrysalis orb) with subtle equatorial band density
-    const t = (i + 0.5) / particleCount;
-    const ySph = 1 - 2 * t;
-    const rRing = Math.sqrt(Math.max(0, 1 - ySph * ySph));
-    const theta = goldenAngle * i;
-    const shellR = 2.05 + (rng() - 0.5) * 0.14 + Math.sin(ySph * 8.0) * 0.05;
+    // 2. Sculpted 3D Ring target
+    const rPt = sampleSculptedRingPoint(rng, isDust);
+    ring[i3] = rPt.x;
+    ring[i3 + 1] = rPt.y;
+    ring[i3 + 2] = rPt.z;
 
-    sphere[i3] = Math.cos(theta) * rRing * shellR;
-    sphere[i3 + 1] = ySph * shellR;
-    sphere[i3 + 2] = Math.sin(theta) * rRing * shellR;
-
-    // Store butterfly position
+    // 3. Butterfly target
     positions[i3] = bx;
     positions[i3 + 1] = by;
     positions[i3 + 2] = bz;
+
+    return rPt.accent;
   };
 
-  // Compute organic 3D wing camber (gentle upward arch + trailing drop)
   const wingZ = (xAbs, y, rFrac, isHind) => {
     const camber = Math.sin(rFrac * Math.PI) * 0.16;
     const twist = (y - 0.15) * 0.045 * xAbs;
@@ -380,22 +443,21 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
     const edgeX = pA.x + (pB.x - pA.x) * f;
     const edgeY = pA.y + (pB.y - pA.y) * f;
 
-    // Uniform area sampling inside triangle: r = sqrt(u)
     const r = Math.sqrt(rng());
     const xAbs = forewing.origin.x + (edgeX - forewing.origin.x) * r;
     const y = forewing.origin.y + (edgeY - forewing.origin.y) * r;
     const z = wingZ(xAbs, y, r, false);
 
-    writeAuxTargets(idx, xAbs * side, y, z);
+    const ringAccent = writeAuxTargets(idx, xAbs * side, y, z, false);
 
     const distNorm = Math.min(1, xAbs / 2.75);
     const isOuterRim = r > 0.86 ? (r - 0.86) / 0.14 : 0;
 
-    const i3 = idx * 3;
     const i4 = idx * 4;
-    colorMix[i3] = Math.min(1, distNorm * 0.85 + Math.max(0, y) * 0.12);
-    colorMix[i3 + 1] = isOuterRim * 0.55;
-    colorMix[i3 + 2] = 1.0;
+    colorMix[i4] = Math.min(1, distNorm * 0.85 + Math.max(0, y) * 0.12);
+    colorMix[i4 + 1] = isOuterRim * 0.55;
+    colorMix[i4 + 2] = 1.0;
+    colorMix[i4 + 3] = ringAccent;
 
     meta[i4] = side;
     meta[i4 + 1] = distNorm;
@@ -418,16 +480,16 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
     const y = hindwing.origin.y + (edgeY - hindwing.origin.y) * r;
     const z = wingZ(xAbs, y, r, true);
 
-    writeAuxTargets(idx, xAbs * side, y, z);
+    const ringAccent = writeAuxTargets(idx, xAbs * side, y, z, false);
 
     const distNorm = Math.min(1, Math.hypot(xAbs, y * 0.6) / 2.65);
     const isOuterRim = r > 0.84 ? (r - 0.84) / 0.16 : 0;
 
-    const i3 = idx * 3;
     const i4 = idx * 4;
-    colorMix[i3] = Math.min(1, 0.25 + distNorm * 0.75);
-    colorMix[i3 + 1] = isOuterRim * 0.6;
-    colorMix[i3 + 2] = 1.0;
+    colorMix[i4] = Math.min(1, 0.25 + distNorm * 0.75);
+    colorMix[i4 + 1] = isOuterRim * 0.6;
+    colorMix[i4 + 2] = 1.0;
+    colorMix[i4 + 3] = ringAccent;
 
     meta[i4] = side;
     meta[i4 + 1] = Math.min(1, xAbs / 2.65);
@@ -435,12 +497,11 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
     meta[i4 + 3] = 0.72 + rng() * 0.9;
   }
 
-  // --- 3. Crisp Luminous Wing Margins (Contours) ---
+  // --- 3. Crisp Luminous Wing Margins ---
   for (let k = 0; k < nWingEdges; k++, idx++) {
     const side = k & 1 ? 1 : -1;
     const isHind = rng() < 0.42;
     const contour = isHind ? hindwing : forewing;
-    // Skip root closure segment (seg === 3) so edge glow outlines visible silhouette
     const usableCount = Math.floor(contour.points.length * 0.75);
     const pIdx = Math.floor(rng() * usableCount);
     const pA = contour.points[pIdx];
@@ -449,20 +510,19 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
 
     const edgeX = pA.x + (pB.x - pA.x) * f;
     const edgeY = pA.y + (pB.y - pA.y) * f;
-    // Tight band right along the wing perimeter (0.955..1.005)
     const r = 0.955 + rng() * 0.05;
     const xAbs = contour.origin.x + (edgeX - contour.origin.x) * r;
     const y = contour.origin.y + (edgeY - contour.origin.y) * r;
     const z = wingZ(xAbs, y, r, isHind) + (rng() - 0.5) * 0.02;
 
-    writeAuxTargets(idx, xAbs * side, y, z);
+    const ringAccent = writeAuxTargets(idx, xAbs * side, y, z, false);
 
     const distNorm = Math.min(1, xAbs / 2.75);
-    const i3 = idx * 3;
     const i4 = idx * 4;
-    colorMix[i3] = 0.92;
-    colorMix[i3 + 1] = 0.85 + rng() * 0.15; // Bright luminous silhouette rim
-    colorMix[i3 + 2] = 1.0;
+    colorMix[i4] = 0.92;
+    colorMix[i4 + 1] = 0.85 + rng() * 0.15;
+    colorMix[i4 + 2] = 1.0;
+    colorMix[i4 + 3] = ringAccent;
 
     meta[i4] = side;
     meta[i4 + 1] = distNorm;
@@ -484,14 +544,14 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
     const y = pt.y + (rng() - 0.5) * jitter;
     const z = wingZ(xAbs, y, 0.3 + t * 0.65, isHind) + 0.015;
 
-    writeAuxTargets(idx, xAbs * side, y, z);
+    const ringAccent = writeAuxTargets(idx, xAbs * side, y, z, false);
 
     const distNorm = Math.min(1, xAbs / 2.75);
-    const i3 = idx * 3;
     const i4 = idx * 4;
-    colorMix[i3] = 0.35 + t * 0.6;
-    colorMix[i3 + 1] = 0.72 + rng() * 0.28; // Glowing vein highlights
-    colorMix[i3 + 2] = 1.0;
+    colorMix[i4] = 0.35 + t * 0.6;
+    colorMix[i4 + 1] = 0.72 + rng() * 0.28;
+    colorMix[i4 + 2] = 1.0;
+    colorMix[i4 + 3] = ringAccent;
 
     meta[i4] = side;
     meta[i4 + 1] = distNorm;
@@ -501,14 +561,11 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
 
   // --- 5. Decorative Eyespots & Apex Speckles ---
   const spots = [
-    // Forewing luminous apex spots
     { x: 2.18, y: 1.32, rad: 0.11, isHind: false, ring: false },
     { x: 2.34, y: 1.05, rad: 0.09, isHind: false, ring: false },
     { x: 2.26, y: 0.74, rad: 0.085, isHind: false, ring: false },
     { x: 2.08, y: 0.42, rad: 0.08, isHind: false, ring: false },
-    // Forewing focal iridescent band
     { x: 1.32, y: 0.72, rad: 0.22, isHind: false, ring: true },
-    // Hindwing iconic ocelli (eyespots)
     { x: 1.12, y: -0.96, rad: 0.19, isHind: true, ring: true },
     { x: 1.38, y: -0.58, rad: 0.11, isHind: true, ring: false },
     { x: 0.86, y: -1.32, rad: 0.09, isHind: true, ring: false },
@@ -526,14 +583,14 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
     const y = sp.y + Math.sin(ang) * rr;
     const z = wingZ(xAbs, y, 0.72, sp.isHind) + 0.025;
 
-    writeAuxTargets(idx, xAbs * side, y, z);
+    const ringAccent = writeAuxTargets(idx, xAbs * side, y, z, false);
 
     const distNorm = Math.min(1, xAbs / 2.75);
-    const i3 = idx * 3;
     const i4 = idx * 4;
-    colorMix[i3] = 0.8;
-    colorMix[i3 + 1] = 1.0; // Pure accent glow
-    colorMix[i3 + 2] = 1.0;
+    colorMix[i4] = 0.8;
+    colorMix[i4 + 1] = 1.0;
+    colorMix[i4 + 2] = 1.0;
+    colorMix[i4 + 3] = ringAccent;
 
     meta[i4] = side;
     meta[i4 + 1] = distNorm;
@@ -541,7 +598,7 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
     meta[i4 + 3] = 1.05 + rng() * 0.9;
   }
 
-  // --- 6. Body (Head, Thorax, Segmented Abdomen) ---
+  // --- 6. Body (Head, Thorax, Tapered Abdomen) ---
   for (let k = 0; k < nBody; k++, idx++) {
     const part = rng();
     let x = 0;
@@ -553,7 +610,6 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
     const rad = Math.cbrt(rng());
 
     if (part < 0.18) {
-      // Head
       const rx = 0.115 * rad;
       const ry = 0.105 * rad;
       const rz = 0.11 * rad;
@@ -561,7 +617,6 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
       y = 0.62 + Math.cos(phi) * ry;
       z = 0.05 + Math.sin(phi) * Math.sin(theta) * rz;
     } else if (part < 0.56) {
-      // Thorax
       const rx = 0.135 * rad;
       const ry = 0.29 * rad;
       const rz = 0.145 * rad;
@@ -569,8 +624,7 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
       y = 0.26 + Math.cos(phi) * ry;
       z = 0.03 + Math.sin(phi) * Math.sin(theta) * rz;
     } else {
-      // Tapered abdomen
-      const t = rng(); // 0 at thorax junction -> 1 at tip
+      const t = rng();
       const taper = (1 - t * 0.68) * (0.85 + 0.15 * Math.sin(t * Math.PI * 7));
       const rTube = 0.105 * taper * Math.sqrt(rng());
       x = Math.cos(theta) * rTube;
@@ -578,17 +632,17 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
       z = 0.01 - t * t * 0.09 + Math.sin(theta) * rTube;
     }
 
-    writeAuxTargets(idx, x, y, z);
+    const ringAccent = writeAuxTargets(idx, x, y, z, false);
 
-    const i3 = idx * 3;
     const i4 = idx * 4;
-    colorMix[i3] = 0.2;
-    colorMix[i3 + 1] = 0.35;
-    colorMix[i3 + 2] = 0.0; // Body role
+    colorMix[i4] = 0.2;
+    colorMix[i4 + 1] = 0.35;
+    colorMix[i4 + 2] = 0.0;
+    colorMix[i4 + 3] = ringAccent;
 
-    meta[i4] = 0.0; // Does not flap
+    meta[i4] = 0.0;
     meta[i4 + 1] = 0.0;
-    meta[i4 + 2] = rng() * 0.28; // Body assembles first!
+    meta[i4 + 2] = rng() * 0.28;
     meta[i4 + 3] = 0.8 + rng() * 0.7;
   }
 
@@ -604,19 +658,18 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
       t
     );
 
-    // Slight club bulb at the tip
     const bulb = t > 0.92 ? 0.032 : 0.011;
     const x = (pt.x + (rng() - 0.5) * bulb) * side;
     const y = pt.y + (rng() - 0.5) * bulb;
     const z = pt.z + (rng() - 0.5) * bulb;
 
-    writeAuxTargets(idx, x, y, z);
+    const ringAccent = writeAuxTargets(idx, x, y, z, false);
 
-    const i3 = idx * 3;
     const i4 = idx * 4;
-    colorMix[i3] = t;
-    colorMix[i3 + 1] = t > 0.9 ? 1.0 : 0.65;
-    colorMix[i3 + 2] = 0.0;
+    colorMix[i4] = t;
+    colorMix[i4 + 1] = t > 0.9 ? 1.0 : 0.65;
+    colorMix[i4 + 2] = 0.0;
+    colorMix[i4 + 3] = ringAccent;
 
     meta[i4] = 0.0;
     meta[i4 + 1] = 0.0;
@@ -634,13 +687,13 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
     const y = Math.sin(elev) * rad * 0.82;
     const z = Math.sin(ang) * Math.cos(elev) * rad * 0.78;
 
-    writeAuxTargets(idx, x, y, z);
+    const ringAccent = writeAuxTargets(idx, x, y, z, true);
 
-    const i3 = idx * 3;
     const i4 = idx * 4;
-    colorMix[i3] = rng();
-    colorMix[i3 + 1] = rng() > 0.65 ? 0.9 : 0.25;
-    colorMix[i3 + 2] = 0.5; // Ambient dust role
+    colorMix[i4] = rng();
+    colorMix[i4 + 1] = rng() > 0.65 ? 0.9 : 0.25;
+    colorMix[i4 + 2] = 0.5;
+    colorMix[i4 + 3] = ringAccent;
 
     meta[i4] = 0.0;
     meta[i4 + 1] = 0.0;
@@ -651,11 +704,10 @@ export function createButterflyParticleGeometry(particleCount = 50000) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
-  geometry.setAttribute('aSphere', new THREE.BufferAttribute(sphere, 3));
-  geometry.setAttribute('aColorMix', new THREE.BufferAttribute(colorMix, 3));
+  geometry.setAttribute('aRing', new THREE.BufferAttribute(ring, 3));
+  geometry.setAttribute('aColorMix', new THREE.BufferAttribute(colorMix, 4));
   geometry.setAttribute('aMeta', new THREE.BufferAttribute(meta, 4));
 
-  // Generous bounding sphere so frustum culling never clips dispersed particles
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 16);
 
   return geometry;

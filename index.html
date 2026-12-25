@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Three.js Butterfly — GPU Particle Morph</title>
+    <title>Three.js Butterfly → Ring — GPU Particle Morph</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -34,13 +34,13 @@
           <button class="ctrl-btn active" data-state="butterfly" id="btn-butterfly">
             Butterfly
           </button>
+          <button class="ctrl-btn" data-state="ring" id="btn-ring">
+            Ring
+          </button>
           <button class="ctrl-btn" data-state="scatter" id="btn-scatter">
             Disperse
           </button>
-          <button class="ctrl-btn" data-state="sphere" id="btn-sphere">
-            Chrysalis
-          </button>
-          <button class="ctrl-btn icon-btn" id="btn-replay" title="Replay assembly animation (Space)">
+          <button class="ctrl-btn icon-btn" id="btn-replay" title="Replay full sequence: Nebula → Butterfly → Ring (Space)">
             Replay
           </button>
         </div>
@@ -56,7 +56,7 @@
             max="1"
             step="0.001"
             value="0"
-            aria-label="Particle assembly progress"
+            aria-label="Morph sequence progress: Dispersed to Butterfly to Ring"
           />
         </div>
 
@@ -90,7 +90,7 @@
         </div>
       </div>
 
-      <p class="hint">Drag to orbit · Move cursor through wings · Space to replay</p>
+      <p class="hint">Drag to orbit · Move cursor through particles · Space to replay sequence</p>
     </div>
 
     <script type="module" src="/src/main.js"></script>

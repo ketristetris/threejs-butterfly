@@ -5,7 +5,7 @@ import vertexShader from './shaders/particles.vert.glsl?raw';
 import fragmentShader from './shaders/particles.frag.glsl?raw';
 import './style.css';
 
-// Color palettes for iridescent wings, luminous veins/edges, and body
+// Color palettes for iridescent wings, sculpted ring, luminous edges, and body
 const PALETTES = {
   morpho: {
     primary: new THREE.Color('#22d3ee'),
@@ -95,7 +95,7 @@ const initialPalette = PALETTES.morpho;
 const uniforms = {
   uTime: { value: 0 },
   uAssemble: { value: 0 },
-  uSphereMorph: { value: 0 },
+  uRingMorph: { value: 0 },
   uPixelRatio: { value: pixelRatio },
   uBaseSize: { value: window.innerWidth < 768 ? 1.25 : 1.15 },
   uFlapSpeed: { value: 2.85 },
@@ -119,16 +119,23 @@ const material = new THREE.ShaderMaterial({
 });
 
 const particles = new THREE.Points(geometry, material);
-// Slight graceful pitch so the butterfly faces the viewer dynamically
 particles.rotation.x = -0.14;
 scene.add(particles);
 
-// --- Animation & Morph State ---
+// --- Animation & Automatic Sequence State ---
+// Auto sequence on load & Replay:
+//   1. Nebula -> Butterfly (~3.6s)
+//   2. Hold Butterfly flapping (~3.2s)
+//   3. Butterfly -> Sculpted 3D Ring (~3.2s)
+const BUTTERFLY_HOLD_SECONDS = 3.2;
+
 const state = {
   assembleCurrent: 0,
-  assembleTarget: 1, // Auto-assembles on load!
-  sphereCurrent: 0,
-  sphereTarget: 0,
+  assembleTarget: 1,
+  ringCurrent: 0,
+  ringTarget: 0,
+  autoSequence: true,
+  butterflyHoldElapsed: 0,
   manualScrub: false,
   targetPalette: initialPalette,
 };
@@ -141,27 +148,32 @@ function setActiveStateButton(name) {
 
 function transitionTo(mode) {
   state.manualScrub = false;
+  state.autoSequence = false;
+  state.butterflyHoldElapsed = 0;
+
   if (mode === 'butterfly') {
     state.assembleTarget = 1;
-    state.sphereTarget = 0;
+    state.ringTarget = 0;
+  } else if (mode === 'ring') {
+    state.assembleTarget = 1;
+    state.ringTarget = 1;
   } else if (mode === 'scatter') {
     state.assembleTarget = 0;
-    state.sphereTarget = 0;
-  } else if (mode === 'sphere') {
-    state.assembleTarget = 1;
-    state.sphereTarget = 1;
+    state.ringTarget = 0;
   }
   setActiveStateButton(mode);
 }
 
-function replayAssembly() {
+function replaySequence() {
   state.manualScrub = false;
+  state.autoSequence = true;
+  state.butterflyHoldElapsed = 0;
   state.assembleCurrent = 0;
-  uniforms.uAssemble.value = 0;
   state.assembleTarget = 1;
-  state.sphereTarget = 0;
-  state.sphereCurrent = 0;
-  uniforms.uSphereMorph.value = 0;
+  state.ringCurrent = 0;
+  state.ringTarget = 0;
+  uniforms.uAssemble.value = 0;
+  uniforms.uRingMorph.value = 0;
   setActiveStateButton('butterfly');
 }
 
@@ -170,15 +182,30 @@ stateButtons.forEach((btn) => {
   btn.addEventListener('click', () => transitionTo(btn.dataset.state));
 });
 
-replayBtn?.addEventListener('click', replayAssembly);
+replayBtn?.addEventListener('click', replaySequence);
 
+// Single Form slider scrubs the complete journey:
+//   0.00 -> 0.50 : Dispersed Nebula -> Butterfly
+//   0.50 -> 1.00 : Butterfly -> 3D Ring
 sliderEl?.addEventListener('input', (e) => {
   const val = parseFloat(e.target.value);
   state.manualScrub = true;
-  state.assembleCurrent = val;
-  state.assembleTarget = val;
-  uniforms.uAssemble.value = val;
-  setActiveStateButton(val > 0.5 ? (state.sphereTarget > 0.5 ? 'sphere' : 'butterfly') : 'scatter');
+  state.autoSequence = false;
+
+  const assembleVal = Math.min(1, val * 2);
+  const ringVal = Math.max(0, (val - 0.5) * 2);
+
+  state.assembleCurrent = assembleVal;
+  state.assembleTarget = assembleVal;
+  state.ringCurrent = ringVal;
+  state.ringTarget = ringVal;
+
+  uniforms.uAssemble.value = assembleVal;
+  uniforms.uRingMorph.value = ringVal;
+
+  if (val < 0.25) setActiveStateButton('scatter');
+  else if (val < 0.75) setActiveStateButton('butterfly');
+  else setActiveStateButton('ring');
 });
 
 swatchButtons.forEach((btn) => {
@@ -195,11 +222,11 @@ swatchButtons.forEach((btn) => {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && e.target.tagName !== 'INPUT') {
     e.preventDefault();
-    replayAssembly();
+    replaySequence();
   }
 });
 
-// --- 3D Pointer Interaction (Raycast onto plane facing camera through origin) ---
+// --- 3D Pointer Interaction ---
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 const interactPlane = new THREE.Plane();
@@ -256,30 +283,45 @@ function animate(now) {
   requestAnimationFrame(animate);
   if (isHidden) return;
 
-  // Clamp dt to prevent huge jumps after pausing or switching tabs
   const dt = Math.min((now - lastTime) * 0.001, 0.05);
   lastTime = now;
 
   uniforms.uTime.value += dt;
 
-  // Smooth exponential easing toward morph targets
   if (!state.manualScrub) {
-    const assembleRate = state.assembleTarget > state.assembleCurrent ? 0.92 : 1.65;
+    // 1. Ease nebula <-> assembled shape
+    const assembleRate = state.assembleTarget > state.assembleCurrent ? 1.1 : 1.65;
     state.assembleCurrent +=
       (state.assembleTarget - state.assembleCurrent) * (1 - Math.exp(-assembleRate * dt));
-    if (Math.abs(state.assembleTarget - state.assembleCurrent) < 0.0005) {
+    if (Math.abs(state.assembleTarget - state.assembleCurrent) < 0.0008) {
       state.assembleCurrent = state.assembleTarget;
     }
     uniforms.uAssemble.value = state.assembleCurrent;
 
+    // 2. Auto-advance from Butterfly -> Ring after a brief showcase hold
+    if (state.autoSequence && state.assembleCurrent >= 0.985 && state.ringTarget < 0.5) {
+      state.butterflyHoldElapsed += dt;
+      if (state.butterflyHoldElapsed >= BUTTERFLY_HOLD_SECONDS) {
+        state.ringTarget = 1;
+        state.autoSequence = false;
+        setActiveStateButton('ring');
+      }
+    }
+
+    // 3. Ease butterfly <-> sculpted 3D ring
+    const ringRate = 1.05;
+    state.ringCurrent +=
+      (state.ringTarget - state.ringCurrent) * (1 - Math.exp(-ringRate * dt));
+    if (Math.abs(state.ringTarget - state.ringCurrent) < 0.0008) {
+      state.ringCurrent = state.ringTarget;
+    }
+    uniforms.uRingMorph.value = state.ringCurrent;
+
     if (sliderEl) {
-      sliderEl.value = state.assembleCurrent.toFixed(3);
+      const combinedProgress = state.assembleCurrent * 0.5 + state.ringCurrent * 0.5;
+      sliderEl.value = combinedProgress.toFixed(3);
     }
   }
-
-  state.sphereCurrent +=
-    (state.sphereTarget - state.sphereCurrent) * (1 - Math.exp(-2.4 * dt));
-  uniforms.uSphereMorph.value = state.sphereCurrent;
 
   // Smoothly interpolate active color palette
   const colorLerp = 1 - Math.exp(-4.5 * dt);
@@ -308,7 +350,6 @@ function animate(now) {
   controls.update();
   renderer.render(scene, camera);
 
-  // Update FPS counter twice per second
   fpsFrames++;
   if (now - fpsLastSample >= 500) {
     const fps = Math.round((fpsFrames * 1000) / (now - fpsLastSample));
