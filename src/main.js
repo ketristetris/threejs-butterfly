@@ -8,6 +8,13 @@ import './style.css';
 
 // Color palettes for iridescent wings, sculpted ring, luminous edges, and body
 const PALETTES = {
+  gold: {
+    primary: new THREE.Color('#b77606'),
+    secondary: new THREE.Color('#af7f2c'),
+    accent: new THREE.Color('#fff1c1'),
+    body: new THREE.Color('#ffffff'),
+    dot: '#e5a93c',
+  },
   morpho: {
     primary: new THREE.Color('#22d3ee'),
     secondary: new THREE.Color('#6366f1'),
@@ -28,13 +35,6 @@ const PALETTES = {
     accent: new THREE.Color('#d9f99d'),
     body: new THREE.Color('#a7f3d0'),
     dot: '#7bf1a8',
-  },
-  gold: {
-    primary: new THREE.Color('#fbbf24'),
-    secondary: new THREE.Color('#f472b6'),
-    accent: new THREE.Color('#fef9c3'),
-    body: new THREE.Color('#fde68a'),
-    dot: '#ffe29f',
   },
 };
 
@@ -58,14 +58,14 @@ const debugContainerEl = document.getElementById('debug-container');
 
 const initialPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 const initialParticleCount = selectAdaptiveParticleCount();
-const initialPalette = PALETTES.morpho;
+const initialPalette = PALETTES.gold;
 
 // Centralized live configuration (shared between runtime and Debug Panel)
 const DEFAULTS = {
   particleCount: initialParticleCount,
-  baseSize: window.innerWidth < 768 ? 1.25 : 1.15,
-  alphaMult: 1.0,
-  glowBoost: 0.42,
+  baseSize: 1.1,
+  alphaMult: 2.0,
+  glowBoost: 1.5,
   additiveBlending: true,
   pixelRatio: initialPixelRatio,
 
@@ -78,30 +78,30 @@ const DEFAULTS = {
   swirlStrength: 1.45,
   turbulence: 1.15,
 
-  flapSpeed: 2.85,
-  flapAmp: 0.68,
+  flapSpeed: 1.0,
+  flapAmp: 0.78,
   hoverAmp: 0.13,
-  tipLag: 0.44,
-  pitchX: -0.14,
+  tipLag: 1.2,
+  pitchX: -0.58,
 
-  ringSpinSpeed: 0.38,
-  ringTiltX: 0.68,
-  ringTiltZ: -0.24,
-  ringScale: 1.0,
-  ringWobble: 0.11,
+  ringSpinSpeed: -0.08,
+  ringTiltX: 0.82,
+  ringTiltZ: 0.82,
+  ringScale: 1.1,
+  ringWobble: 0.09,
 
-  palette: 'morpho',
+  palette: 'gold',
   colorPrimary: `#${initialPalette.primary.getHexString()}`,
   colorSecondary: `#${initialPalette.secondary.getHexString()}`,
   colorAccent: `#${initialPalette.accent.getHexString()}`,
   colorBody: `#${initialPalette.body.getHexString()}`,
-  bgCenter: '#0b132b',
-  bgEdge: '#04060d',
-  shimmerSpeed: 1.8,
+  bgCenter: '#2c1e1c',
+  bgEdge: '#04050c',
+  shimmerSpeed: 5.0,
 
   cursorEnabled: true,
-  cursorRadius: 1.55,
-  cursorStrength: 1.0,
+  cursorRadius: 3.5,
+  cursorStrength: 0.4,
   autoRotate: true,
   autoRotateSpeed: 0.38,
   cameraFov: 45,
@@ -315,14 +315,14 @@ const debugPanel = createDebugPanel({
   },
 });
 
-let debugVisible = true;
+let debugVisible = false;
 function setDebugVisible(visible) {
   debugVisible = visible;
   debugContainerEl?.classList.toggle('is-hidden', !visible);
   debugPanel.gui.show(visible);
   debugToggleBtn?.classList.toggle('active', visible);
 }
-setDebugVisible(true);
+setDebugVisible(false);
 
 debugToggleBtn?.addEventListener('click', () => {
   setDebugVisible(!debugVisible);

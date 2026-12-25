@@ -1,11 +1,11 @@
 :root {
-  --bg-deep: #04060d;
-  --bg-radial: #0b132b;
-  --glass: rgba(12, 18, 34, 0.56);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --text-main: rgba(244, 247, 255, 0.92);
-  --text-muted: rgba(188, 200, 224, 0.62);
-  --accent: #38e8ff;
+  --bg-deep: #04050c;
+  --bg-radial: #2c1e1c;
+  --glass: rgba(18, 14, 14, 0.58);
+  --glass-border: rgba(255, 241, 193, 0.12);
+  --text-main: rgba(255, 248, 236, 0.94);
+  --text-muted: rgba(224, 208, 184, 0.65);
+  --accent: #e5a93c;
 }
 
 * {
@@ -128,8 +128,8 @@ body {
 
 .debug-toggle-btn.active {
   color: var(--accent);
-  border-color: rgba(56, 232, 255, 0.35);
-  background: rgba(16, 28, 52, 0.72);
+  border-color: rgba(229, 169, 60, 0.42);
+  background: rgba(36, 26, 18, 0.72);
 }
 
 /* Dedicated container keeps lil-gui cleanly below the top-right HUD */
@@ -280,7 +280,7 @@ body {
   height: 13px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 0 10px rgba(56, 232, 255, 0.8);
+  box-shadow: 0 0 10px var(--accent);
   transition: transform 0.15s ease;
 }
 
@@ -294,7 +294,7 @@ body {
   border: none;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 0 10px rgba(56, 232, 255, 0.8);
+  box-shadow: 0 0 10px var(--accent);
 }
 
 .palette-group {

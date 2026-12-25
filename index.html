@@ -30,7 +30,7 @@
         </div>
 
         <button
-          class="debug-toggle-btn active"
+          class="debug-toggle-btn"
           id="btn-debug-toggle"
           title="Toggle debug settings panel (D)"
         >
@@ -39,7 +39,7 @@
       </div>
     </div>
 
-    <div id="debug-container" class="debug-container"></div>
+    <div id="debug-container" class="debug-container is-hidden"></div>
 
     <div class="hud-bottom">
       <div class="controls-panel">
@@ -82,6 +82,12 @@
         <div class="palette-group" role="group" aria-label="Color theme">
           <button
             class="swatch active"
+            data-palette="gold"
+            style="--c1: #fff1c1; --c2: #b77606"
+            title="Amber Gold"
+          ></button>
+          <button
+            class="swatch"
             data-palette="morpho"
             style="--c1: #38e8ff; --c2: #6c5ce7"
             title="Morpho Cyan"
@@ -97,12 +103,6 @@
             data-palette="aurora"
             style="--c1: #7bf1a8; --c2: #a855f7"
             title="Aurora Emerald"
-          ></button>
-          <button
-            class="swatch"
-            data-palette="gold"
-            style="--c1: #ffe29f; --c2: #ffa99f"
-            title="Stardust Gold"
           ></button>
         </div>
       </div>
