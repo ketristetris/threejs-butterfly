@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Three.js Butterfly — GPU Particle Morph</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <div class="hud-top">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-title">Three.js Butterfly</span>
+      </div>
+      <div class="perf-badge" id="perf-badge" aria-live="polite">
+        <span id="perf-fps">60 FPS</span>
+        <span class="sep">·</span>
+        <span id="perf-count">50k GPU pts</span>
+        <span class="sep">·</span>
+        <span>1 draw call</span>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="controls-panel">
+        <div class="btn-group" role="group" aria-label="Shape state">
+          <button class="ctrl-btn active" data-state="butterfly" id="btn-butterfly">
+            Butterfly
+          </button>
+          <button class="ctrl-btn" data-state="scatter" id="btn-scatter">
+            Disperse
+          </button>
+          <button class="ctrl-btn" data-state="sphere" id="btn-sphere">
+            Chrysalis
+          </button>
+          <button class="ctrl-btn icon-btn" id="btn-replay" title="Replay assembly animation (Space)">
+            Replay
+          </button>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="slider-wrap">
+          <label for="morph-slider">Form</label>
+          <input
+            type="range"
+            id="morph-slider"
+            min="0"
+            max="1"
+            step="0.001"
+            value="0"
+            aria-label="Particle assembly progress"
+          />
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="palette-group" role="group" aria-label="Color theme">
+          <button
+            class="swatch active"
+            data-palette="morpho"
+            style="--c1: #38e8ff; --c2: #6c5ce7"
+            title="Morpho Cyan"
+          ></button>
+          <button
+            class="swatch"
+            data-palette="monarch"
+            style="--c1: #ff9f43; --c2: #ff3f6c"
+            title="Monarch Sunset"
+          ></button>
+          <button
+            class="swatch"
+            data-palette="aurora"
+            style="--c1: #7bf1a8; --c2: #a855f7"
+            title="Aurora Emerald"
+          ></button>
+          <button
+            class="swatch"
+            data-palette="gold"
+            style="--c1: #ffe29f; --c2: #ffa99f"
+            title="Stardust Gold"
+          ></button>
+        </div>
+      </div>
+
+      <p class="hint">Drag to orbit · Move cursor through wings · Space to replay</p>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
