@@ -323,12 +323,17 @@ const dragState = {
   velY: 0,
   releaseElapsed: 0,
   hasUserRotated: false,
+  returnAligned: false,
 };
 const WORLD_X = new THREE.Vector3(1, 0, 0);
 const WORLD_Y = new THREE.Vector3(0, 1, 0);
 const IDENTITY_QUAT = new THREE.Quaternion();
 const qStepX = new THREE.Quaternion();
 const qStepY = new THREE.Quaternion();
+const qWorldNow = new THREE.Quaternion();
+const qTargetPivot = new THREE.Quaternion();
+const tmpEuler = new THREE.Euler();
+const flowerDirVec = new THREE.Vector3();
 
 function resetRingUserRotation() {
   dragState.active = false;
@@ -337,6 +342,7 @@ function resetRingUserRotation() {
   dragState.velY = 0;
   dragState.releaseElapsed = 0;
   dragState.hasUserRotated = false;
+  dragState.returnAligned = false;
   if (ringController) {
     ringController.ringDragGroup.quaternion.identity();
   }
@@ -730,6 +736,7 @@ canvas.addEventListener('pointerdown', (e) => {
   dragState.velY = 0;
   dragState.releaseElapsed = 0;
   dragState.hasUserRotated = true;
+  dragState.returnAligned = false;
   canvas.classList.add('is-dragging-ring');
   try {
     canvas.setPointerCapture(e.pointerId);
@@ -892,19 +899,43 @@ function animate(now) {
         dragState.velY *= decay;
       }
 
-      const angleOff = 2 * Math.acos(Math.min(1, Math.abs(q.w)));
       if (dragState.releaseElapsed > 0.55) {
-        // Smooth geodesic slerp back to exact original horizontal orientation
+        // Once coast finishes, align the horizontal turntable angle (Z) to whichever side
+        // the user left facing them (e.g., flower face forward -> stays flower face forward!),
+        // compensating ringDragGroup with zero visual jump so slerp only levels the tilt.
+        if (!dragState.returnAligned && config.ringSpinAxis === 'Z') {
+          dragState.returnAligned = true;
+          const { ringPivot } = ringController;
+          qWorldNow.copy(q).multiply(ringPivot.quaternion);
+          flowerDirVec.set(0, 1, 0).applyQuaternion(qWorldNow);
+
+          if (Math.hypot(flowerDirVec.x, flowerDirVec.z) > 0.08) {
+            const targetSpinZ = Math.atan2(-flowerDirVec.x, flowerDirVec.z);
+            const entryOffsetZ =
+              (1 - easeOutQuint(state.ringDropCurrent)) * (-Math.PI * 2 * config.ringEntrySpins);
+            ringIdleSpinAccum = targetSpinZ - config.ringRotZ - entryOffsetZ;
+
+            tmpEuler.set(config.ringRotX, config.ringRotY, targetSpinZ, 'XYZ');
+            qTargetPivot.setFromEuler(tmpEuler);
+            ringPivot.quaternion.copy(qTargetPivot);
+            // Preserve exact visual orientation: q_new * qTargetPivot === qWorldNow
+            q.copy(qWorldNow).multiply(qTargetPivot.clone().invert()).normalize();
+          }
+        }
+
+        // Smooth geodesic slerp removes only tilt/roll, leveling horizontally on that exact side
         const returnLerp = 1 - Math.exp(-3.4 * dt);
         q.slerp(IDENTITY_QUAT, returnLerp);
-        if (angleOff < 0.004) {
+        const currentAngleOff = 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+        if (currentAngleOff < 0.004) {
           q.identity();
           dragState.hasUserRotated = false;
+          dragState.returnAligned = false;
         }
+        idleSpinResumeWeight = clamp01(1 - currentAngleOff / 0.45);
+      } else {
+        idleSpinResumeWeight = 0.0;
       }
-
-      // Smoothly ramp slow Z-axis spin back in as the ring settles horizontal again
-      idleSpinResumeWeight = clamp01(1 - angleOff / 0.45);
     }
   }
 
