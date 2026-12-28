@@ -95,9 +95,9 @@ const DEFAULTS = {
 
   // Particles
   particleCount: initialParticleCount,
-  baseSize: 1.1,
-  alphaMult: 2.0,
-  glowBoost: 1.5,
+  baseSize: 1.35,
+  alphaMult: 2.15,
+  glowBoost: 2.0,
   additiveBlending: true,
   pixelRatio: initialPixelRatio,
 
@@ -139,6 +139,8 @@ const DEFAULTS = {
   cursorEnabled: true,
   cursorRadius: 3.5,
   cursorStrength: 0.4,
+  mouseParallax: true,
+  mouseParallaxStrength: 0.065,
   autoRotate: true,
   autoRotateSpeed: 0.38,
   cameraFov: 45,
@@ -158,6 +160,10 @@ renderer.setPixelRatio(config.pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 
 const scene = new THREE.Scene();
+
+// Subtle inverse mouse-parallax rig (never fights OrbitControls)
+const parallaxRig = new THREE.Group();
+scene.add(parallaxRig);
 
 const camera = new THREE.PerspectiveCamera(
   config.cameraFov,
@@ -229,7 +235,7 @@ const material = new THREE.ShaderMaterial({
 const particles = new THREE.Points(geometry, material);
 particles.rotation.x = config.pitchX;
 particles.visible = config.sceneMode === 'butterfly';
-scene.add(particles);
+parallaxRig.add(particles);
 
 // =========================================================================
 // 2. Logo Sequence (logo.glb ONLY — 1 draw call, zero hard edges, 3D curl noise)
@@ -284,7 +290,7 @@ let logoMeshData = null;
 let logoGeometry = new THREE.BufferGeometry();
 const logoPoints = new THREE.Points(logoGeometry, logoMaterial);
 logoPoints.visible = config.sceneMode === 'logo';
-scene.add(logoPoints);
+parallaxRig.add(logoPoints);
 
 // =========================================================================
 // 3. Unified State & Sequence Choreography
@@ -770,6 +776,14 @@ function animate(now) {
       }
     }
   }
+
+  // Subtle inverse parallax tilt: cursor top-left (-x, +y) -> gently tilts toward bottom-right
+  const parallaxActive = config.mouseParallax && pointerInside;
+  const targetTiltY = parallaxActive ? -pointerNDC.x * config.mouseParallaxStrength : 0;
+  const targetTiltX = parallaxActive ? pointerNDC.y * config.mouseParallaxStrength : 0;
+  const tiltLerp = 1 - Math.exp(-3.0 * dt);
+  parallaxRig.rotation.y += (targetTiltY - parallaxRig.rotation.y) * tiltLerp;
+  parallaxRig.rotation.x += (targetTiltX - parallaxRig.rotation.x) * tiltLerp;
 
   controls.update();
   renderer.render(scene, camera);

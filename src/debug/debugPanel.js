@@ -421,6 +421,8 @@ export function createDebugPanel({
 
   // --- 6. Interaction & Camera ---
   const fCam = gui.addFolder('Interaction & Camera');
+  fCam.add(config, 'mouseParallax').name('Mouse Parallax Tilt');
+  fCam.add(config, 'mouseParallaxStrength', 0.0, 0.3, 0.005).name('Tilt Strength');
   fCam.add(config, 'cursorEnabled').name('Cursor Repulsion');
 
   fCam
