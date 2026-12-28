@@ -53,6 +53,10 @@ export function createDebugPanel({
     .onChange((t) => actions.scrubLogoTimeline(t));
 
   fLogo.add(config, 'logoSpeed', 0.2, 2.5, 0.05).name('Playback Speed');
+  fLogo.add(config, 'logoStageDelay', 0.2, 3.5, 0.05).name('Stage Delay (s)');
+  fLogo.add(config, 'logoSticksSpeed', 0.25, 3.0, 0.05).name('Sticks Launch Speed');
+  fLogo.add(config, 'logoRightSpeed', 0.25, 3.0, 0.05).name('Butterfly Launch Speed');
+  fLogo.add(config, 'logoArcSpeed', 0.25, 3.0, 0.05).name('Arc Launch Speed');
 
   syncable.logoSticksProgress = fLogo
     .add(config, 'logoSticksProgress', 0, 1, 0.005)
@@ -110,6 +114,11 @@ export function createDebugPanel({
     .onChange((v) => {
       logoUniforms.uArcFlyFromX.value = v;
     });
+
+  fLogo
+    .add(config, 'logoArcDensity', 0.2, 2.0, 0.05)
+    .name('Arc Density')
+    .onChange(() => actions.rebuildLogoParticles(config.logoParticleCount));
 
   // Noise & Chaos controls
   fLogo
@@ -504,12 +513,16 @@ export function createDebugPanel({
     resetDefaults: () => {
       const prevCount = config.particleCount;
       const prevLogoCount = config.logoParticleCount;
+      const prevArcDensity = config.logoArcDensity;
       Object.assign(config, defaults);
 
       if (config.particleCount !== prevCount) {
         actions.rebuildParticles(config.particleCount);
       }
-      if (config.logoParticleCount !== prevLogoCount) {
+      if (
+        config.logoParticleCount !== prevLogoCount ||
+        config.logoArcDensity !== prevArcDensity
+      ) {
         actions.rebuildLogoParticles(config.logoParticleCount);
       }
 

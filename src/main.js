@@ -71,10 +71,14 @@ const initialPalette = PALETTES.gold;
 const DEFAULTS = {
   sceneMode: 'logo', // 'logo' (logo.glb 3-stage sequence) | 'butterfly' (Butterfly -> Ring)
 
-  // Logo Animation (logo.glb — 1 draw call, 5.5s total, ~1.5s stagger between stages)
+  // Logo Animation (logo.glb — 1 draw call, area-balanced density + per-stage launch speeds)
   logoAutoPlay: true,
   logoTimeline: 0,
   logoSpeed: 1.0,
+  logoStageDelay: 1.45,
+  logoSticksSpeed: 1.0,
+  logoRightSpeed: 1.0,
+  logoArcSpeed: 1.0,
   logoSticksProgress: 0,
   logoSticksScatter: 1.05,
   logoSticksSize: 0.95,
@@ -85,6 +89,7 @@ const DEFAULTS = {
   logoArcProgress: 0,
   logoArcFeather: 0.22,
   logoArcFlyFromX: 4.4,
+  logoArcDensity: 1.0,
   logoNoiseStrength: 0.15,
   logoNoiseScale: 0.72,
   logoNoiseSpeed: 0.06,
@@ -341,15 +346,24 @@ function setActiveStateButton(name) {
   });
 }
 
+function getLogoTimingProfile() {
+  const d1 = 2.6 / Math.max(0.2, config.logoSticksSpeed);
+  const d2 = 2.7 / Math.max(0.2, config.logoRightSpeed);
+  const d3 = 2.6 / Math.max(0.2, config.logoArcSpeed);
+  const t1 = config.logoStageDelay;
+  const t2 = config.logoStageDelay * 2;
+  const total = Math.max(d1, t1 + d2, t2 + d3);
+  return { d1, d2, d3, t1, t2, total };
+}
+
 function applyLogoTimelineToStages(t) {
   const round3 = (v) => Math.round(clamp01(v) * 1000) / 1000;
-  // Total 5.5s at logoSpeed = 1.0 — each stage launches ~1.5s after the previous one starts:
-  // Stage 1 (0.00 -> 0.47, 0.0s -> 2.6s): Two leftmost sticks stream in
-  const sticks = round3(t / 0.47);
-  // Stage 2 (0.255 -> 0.745, 1.4s -> 4.1s): Right butterfly part swoops in from the right
-  const right = round3((t - 0.255) / 0.49);
-  // Stage 3 (0.525 -> 1.00, 2.9s -> 5.5s): Top arc swoops in from the right side
-  const arc = round3((t - 0.525) / 0.475);
+  const { d1, d2, d3, t1, t2, total } = getLogoTimingProfile();
+  const elapsed = clamp01(t) * total;
+
+  const sticks = round3(elapsed / d1);
+  const right = round3((elapsed - t1) / d2);
+  const arc = round3((elapsed - t2) / d3);
 
   config.logoTimeline = round3(t);
   config.logoSticksProgress = sticks;
@@ -502,11 +516,15 @@ function rebuildParticles(count) {
   updateTelemetryBadge();
 }
 
-function rebuildLogoParticles(count) {
+function rebuildLogoParticles(count = config.logoParticleCount) {
   config.logoParticleCount = count;
   if (!logoMeshData) return;
   const oldGeometry = logoGeometry;
-  logoGeometry = createLogoParticleGeometry(logoMeshData, count);
+  logoGeometry = createLogoParticleGeometry(
+    logoMeshData,
+    count,
+    config.logoArcDensity
+  );
   logoPoints.geometry = logoGeometry;
   oldGeometry.dispose();
   updateTelemetryBadge();
@@ -699,8 +717,8 @@ function animate(now) {
 
   if (config.sceneMode === 'logo') {
     if (state.logoLoaded && state.logoAutoPlay && !state.logoManualStage) {
-      // Total default sequence 5.5 seconds at logoSpeed = 1.0 (~1.5s stagger per stage)
-      state.logoTimeline = clamp01(state.logoTimeline + (dt * config.logoSpeed) / 5.5);
+      const { total } = getLogoTimingProfile();
+      state.logoTimeline = clamp01(state.logoTimeline + (dt * config.logoSpeed) / total);
       applyLogoTimelineToStages(state.logoTimeline);
       if (state.logoTimeline >= 1) {
         state.logoAutoPlay = false;

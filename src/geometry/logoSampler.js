@@ -202,7 +202,7 @@ export async function loadLogoMeshData(url = './models/logo.glb') {
       triCdf[i] /= totalArea || 1;
     }
 
-    return { triangles, triCdf };
+    return { triangles, triCdf, totalArea };
   };
 
   return {
@@ -253,7 +253,11 @@ function sampleSoftSurfacePoint(groupData, rng, softJitter = 0.032) {
  *  - aPart    (vec4): [partId (0=leftSticks, 1=rightButterfly, 2=arc), revealParam (0..1), sparkleWeight, sizeScale]
  *  - aRandom  (vec3): Per-particle random seeds for noise, twinkle, and micro-variation
  */
-export function createLogoParticleGeometry(logoData, particleCount = 54000) {
+export function createLogoParticleGeometry(
+  logoData,
+  particleCount = 54000,
+  arcDensityScale = 1.0
+) {
   const rng = createRng(99173);
   const { groups, bounds } = logoData;
 
@@ -262,9 +266,16 @@ export function createLogoParticleGeometry(logoData, particleCount = 54000) {
   const partAttr = new Float32Array(particleCount * 4);
   const randomAttr = new Float32Array(particleCount * 3);
 
-  const nLeft = Math.floor(particleCount * 0.28);
-  const nArc = Math.floor(particleCount * 0.14);
-  const nRight = particleCount - nLeft - nArc;
+  // Allocate strictly proportional to real 3D surface area so sticks, butterfly,
+  // and arc share identical particle density per square unit (arcDensityScale = 1.0)
+  const areaLeft = groups.leftSticks.totalArea || 1;
+  const areaRight = groups.rightPart.totalArea || 1;
+  const areaArc = (groups.arc.totalArea || 0.2) * Math.max(0.1, arcDensityScale);
+  const sumArea = areaLeft + areaRight + areaArc;
+
+  const nLeft = Math.round(particleCount * (areaLeft / sumArea));
+  const nArc = Math.round(particleCount * (areaArc / sumArea));
+  const nRight = Math.max(0, particleCount - nLeft - nArc);
 
   const leftMinX = bounds.leftSticks.min[0];
   const leftSpanX = bounds.leftSticks.max[0] - leftMinX || 1;
