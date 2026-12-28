@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Three.js Butterfly & Logo — GPU Particle Morph</title>
+    <title>Vinow — 3D Logo & Rose Ring Showcase</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -17,16 +17,16 @@
     <div class="hud-top">
       <div class="brand">
         <span class="brand-dot"></span>
-        <span class="brand-title">Three.js Butterfly</span>
+        <span class="brand-title">Vinow 3D</span>
       </div>
 
       <div class="hud-top-right">
         <div class="perf-badge" id="perf-badge" aria-live="polite">
           <span id="perf-fps">60 FPS</span>
           <span class="sep">·</span>
-          <span id="perf-count">60k GPU pts</span>
+          <span id="perf-count">54k GPU pts</span>
           <span class="sep">·</span>
-          <span id="perf-draws">2 draw calls</span>
+          <span id="perf-draws">1 draw call</span>
         </div>
 
         <button
@@ -43,23 +43,20 @@
 
     <div class="hud-bottom">
       <div class="controls-panel">
-        <div class="btn-group" role="group" aria-label="Shape state">
+        <div class="btn-group" role="group" aria-label="Sequence stage">
           <button class="ctrl-btn active" data-state="logo" id="btn-logo">
             Logo
           </button>
-          <button class="ctrl-btn" data-state="butterfly" id="btn-butterfly">
-            Butterfly
+          <button class="ctrl-btn" data-state="disperse" id="btn-disperse">
+            Disperse
           </button>
           <button class="ctrl-btn" data-state="ring" id="btn-ring">
-            Ring
-          </button>
-          <button class="ctrl-btn" data-state="scatter" id="btn-scatter">
-            Disperse
+            3D Ring
           </button>
           <button
             class="ctrl-btn icon-btn"
             id="btn-replay"
-            title="Replay active animation sequence (Space)"
+            title="Replay full sequence: Logo → Hold → Disperse → 3D Ring (Space)"
           >
             Replay
           </button>
@@ -68,7 +65,7 @@
         <div class="divider"></div>
 
         <div class="slider-wrap">
-          <label for="morph-slider">Form</label>
+          <label for="morph-slider">Flow</label>
           <input
             type="range"
             id="morph-slider"
@@ -76,13 +73,13 @@
             max="1"
             step="0.001"
             value="0"
-            aria-label="Animation progress"
+            aria-label="Full sequence progress"
           />
         </div>
 
         <div class="divider"></div>
 
-        <div class="palette-group" role="group" aria-label="Color theme">
+        <div class="palette-group" role="group" aria-label="Particle theme">
           <button
             class="swatch active"
             data-palette="gold"

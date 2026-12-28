@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createButterflyParticleGeometry } from './geometry/butterflySampler.js';
 import { loadLogoMeshData, createLogoParticleGeometry } from './geometry/logoSampler.js';
+import { createJewelryStudioLighting, loadRingModel } from './scene/ringModel.js';
 import { createDebugPanel } from './debug/debugPanel.js';
-import vertexShader from './shaders/particles.vert.glsl?raw';
 import logoVertexShader from './shaders/logoParticles.vert.glsl?raw';
 import fragmentShader from './shaders/particles.frag.glsl?raw';
 import './style.css';
 
-// Color palettes for logo.glb, iridescent wings, sculpted ring, and body
+// Color palettes for logo.glb golden particles & studio accent
 const PALETTES = {
   gold: {
     primary: new THREE.Color('#b77606'),
@@ -52,6 +51,17 @@ function clamp01(v) {
   return Math.min(1, Math.max(0, v));
 }
 
+// Silky gravity drop with subtle cushioned velvet settle at y = 0
+function easeDropSettle(t) {
+  const x = clamp01(t);
+  if (x >= 1) return 1;
+  // Quintic ease-out + subtle damped spring cushion right as it lands
+  const inv = 1 - x;
+  const base = 1 - inv * inv * inv * inv;
+  const cushion = Math.sin(x * Math.PI * 1.85) * 0.032 * inv * x;
+  return base + cushion;
+}
+
 const canvas = document.getElementById('scene');
 const perfFpsEl = document.getElementById('perf-fps');
 const perfCountEl = document.getElementById('perf-count');
@@ -69,10 +79,25 @@ const initialPalette = PALETTES.gold;
 
 // Centralized live configuration (shared between runtime and Debug Panel)
 const DEFAULTS = {
-  sceneMode: 'logo', // 'logo' (logo.glb 3-stage sequence) | 'butterfly' (Butterfly -> Ring)
+  // Full Cinematic Sequence: Logo -> Hold (2.7s) -> Disperse -> 3D Ring Drops from Top
+  autoSequence: true,
+  logoHoldSec: 2.7,
+  logoDisperseSpeed: 0.85,
+  logoDisperseProgress: 0,
+  ringDropAtDisperse: 0.42,
+  ringDropDuration: 1.65,
+  ringDropProgress: 0,
+  ringStartY: 7.8,
+  ringScale: 1.0,
+  ringAutoSpin: 0.28,
+  ringTiltX: 0.34,
+  ringBaseYaw: 0.52,
+  ringFloatAmp: 0.06,
+  keepDispersedDust: true,
+  studioExposure: 1.18,
+  envIntensity: 1.45,
 
-  // Logo Animation (logo.glb — 1 draw call, area-balanced density + per-stage launch speeds)
-  logoAutoPlay: true,
+  // Logo Animation (logo.glb — 1 GPU draw call, unified V + right butterfly wing)
   logoTimeline: 0,
   logoSpeed: 1.0,
   logoStageDelay: 1.45,
@@ -90,10 +115,6 @@ const DEFAULTS = {
   logoArcFeather: 0.22,
   logoArcFlyFromX: 0.0,
   logoArcDensity: 1.0,
-  logoAutoDisperse: false,
-  logoDisperseHold: 2.5,
-  logoDisperseSpeed: 0.75,
-  logoDisperseProgress: 0,
   logoNoiseStrength: 0.15,
   logoNoiseScale: 0.72,
   logoNoiseSpeed: 0.06,
@@ -105,36 +126,11 @@ const DEFAULTS = {
   logoAutoRotate: false,
 
   // Particles
-  particleCount: initialParticleCount,
   baseSize: 1.35,
   alphaMult: 2.15,
   glowBoost: 2.0,
   additiveBlending: true,
   pixelRatio: initialPixelRatio,
-
-  // Morph & Sequence (Butterfly -> Ring)
-  autoSequence: true,
-  assembleProgress: 0,
-  ringProgress: 0,
-  assembleSpeed: 1.1,
-  ringMorphSpeed: 1.05,
-  butterflyHoldSec: 3.2,
-  swirlStrength: 1.45,
-  turbulence: 1.15,
-
-  // Butterfly
-  flapSpeed: 1.0,
-  flapAmp: 0.78,
-  hoverAmp: 0.13,
-  tipLag: 1.2,
-  pitchX: -0.58,
-
-  // Ring
-  ringSpinSpeed: -0.08,
-  ringTiltX: 0.82,
-  ringTiltZ: 0.82,
-  ringScale: 1.1,
-  ringWobble: 0.09,
 
   // Colors & Background
   palette: 'gold',
@@ -152,7 +148,6 @@ const DEFAULTS = {
   cursorStrength: 0.4,
   mouseParallax: true,
   mouseParallaxStrength: 0.065,
-  autoRotate: true,
   autoRotateSpeed: 0.38,
   cameraFov: 45,
   showBottomHud: true,
@@ -160,21 +155,27 @@ const DEFAULTS = {
 
 const config = { ...DEFAULTS };
 
-// High-performance renderer: MSAA off (soft additive shader particles don't need it)
+// Renderer with MSAA + ACES Filmic Tone Mapping for photorealistic 18K gold & diamonds
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: false,
+  antialias: true,
   alpha: true,
   powerPreference: 'high-performance',
 });
 renderer.setPixelRatio(config.pixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = config.studioExposure;
 
 const scene = new THREE.Scene();
 
 // Subtle inverse mouse-parallax rig (never fights OrbitControls)
 const parallaxRig = new THREE.Group();
 scene.add(parallaxRig);
+
+// Studio jewelry lighting & PMREM environment reflections
+const studioLighting = createJewelryStudioLighting(renderer, scene);
 
 const camera = new THREE.PerspectiveCamera(
   config.cameraFov,
@@ -188,68 +189,13 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.055;
 controls.enablePan = false;
-controls.minDistance = 3.2;
+controls.minDistance = 3.0;
 controls.maxDistance = 16.0;
 controls.autoRotate = config.logoAutoRotate;
 controls.autoRotateSpeed = config.autoRotateSpeed;
 
 // =========================================================================
-// 1. Butterfly -> Ring GPU Particle System (separate mode)
-// =========================================================================
-let geometry = createButterflyParticleGeometry(config.particleCount);
-
-const uniforms = {
-  uTime: { value: 0 },
-  uAssemble: { value: 0 },
-  uRingMorph: { value: 0 },
-  uPixelRatio: { value: config.pixelRatio },
-  uBaseSize: { value: config.baseSize },
-  uAlphaMult: { value: config.alphaMult },
-  uGlowBoost: { value: config.glowBoost },
-
-  uFlapSpeed: { value: config.flapSpeed },
-  uFlapAmp: { value: config.flapAmp },
-  uHoverAmp: { value: config.hoverAmp },
-  uTipLag: { value: config.tipLag },
-
-  uRingSpinSpeed: { value: config.ringSpinSpeed },
-  uRingTiltX: { value: config.ringTiltX },
-  uRingTiltZ: { value: config.ringTiltZ },
-  uRingScale: { value: config.ringScale },
-  uRingWobble: { value: config.ringWobble },
-
-  uSwirlStrength: { value: config.swirlStrength },
-  uTurbulence: { value: config.turbulence },
-  uShimmerSpeed: { value: config.shimmerSpeed },
-
-  uMouse3D: { value: new THREE.Vector3(999, 999, 999) },
-  uMouseActive: { value: 0 },
-  uMouseRadius: { value: config.cursorRadius },
-  uMouseStrength: { value: config.cursorStrength },
-
-  uColorPrimary: { value: initialPalette.primary.clone() },
-  uColorSecondary: { value: initialPalette.secondary.clone() },
-  uColorAccent: { value: initialPalette.accent.clone() },
-  uColorBody: { value: initialPalette.body.clone() },
-};
-
-const material = new THREE.ShaderMaterial({
-  vertexShader,
-  fragmentShader,
-  uniforms,
-  transparent: true,
-  depthWrite: false,
-  depthTest: false,
-  blending: THREE.AdditiveBlending,
-});
-
-const particles = new THREE.Points(geometry, material);
-particles.rotation.x = config.pitchX;
-particles.visible = config.sceneMode === 'butterfly';
-parallaxRig.add(particles);
-
-// =========================================================================
-// 2. Logo Sequence (logo.glb ONLY — 1 draw call, zero hard edges, 3D curl noise)
+// 1. Logo Particle System (logo.glb)
 // =========================================================================
 const logoUniforms = {
   uTime: { value: 0 },
@@ -270,6 +216,7 @@ const logoUniforms = {
   uArcFeather: { value: config.logoArcFeather },
   uArcFlyFromX: { value: config.logoArcFlyFromX },
   uDisperse: { value: 0 },
+  uDustDim: { value: 1.0 },
   uLogoScale: { value: config.logoScale },
 
   uNoiseScale: { value: config.logoNoiseScale },
@@ -303,31 +250,61 @@ const logoMaterial = new THREE.ShaderMaterial({
 let logoMeshData = null;
 let logoGeometry = new THREE.BufferGeometry();
 const logoPoints = new THREE.Points(logoGeometry, logoMaterial);
-logoPoints.visible = config.sceneMode === 'logo';
 parallaxRig.add(logoPoints);
 
 // =========================================================================
-// 3. Unified State & Sequence Choreography
+// 2. Real 3D Rose Gold & Diamond Ring (public/models/ring.glb)
+// =========================================================================
+let ringController = null;
+let ringSpinAccum = 0;
+
+function updateRingTransform(dropProgress, elapsed) {
+  if (!ringController) return;
+  const { ringPivot } = ringController;
+
+  if (dropProgress <= 0.001) {
+    ringPivot.visible = false;
+    return;
+  }
+
+  ringPivot.visible = true;
+  const eased = easeDropSettle(dropProgress);
+  const landed = clamp01((dropProgress - 0.82) / 0.18);
+
+  // Smooth descent from top (ringStartY) to center (0) + subtle breathing float once landed
+  const floatY = Math.sin(elapsed * 1.15) * config.ringFloatAmp * landed;
+  ringPivot.position.set(0, THREE.MathUtils.lerp(config.ringStartY, 0, eased) + floatY, 0);
+
+  // Subtle scale-in as it drops from above into focal center
+  const scaleMod = THREE.MathUtils.lerp(0.84, 1.0, Math.min(1, eased));
+  ringPivot.scale.setScalar(config.ringScale * scaleMod);
+
+  // Graceful spin during descent settling into hero 3/4 view + gentle turntable rotation
+  const entrySpin = (1 - eased) * -1.35;
+  ringPivot.rotation.x = config.ringTiltX + (1 - eased) * 0.25;
+  ringPivot.rotation.y = config.ringBaseYaw + entrySpin + ringSpinAccum;
+  ringPivot.rotation.z = Math.sin(elapsed * 0.65) * 0.035 * landed;
+}
+
+// =========================================================================
+// 3. Cinematic Sequence State Machine:
+//    'forming' -> 'holding' (2.7s) -> 'dispersing' -> 'ring' (drops from top)
 // =========================================================================
 const state = {
-  // Butterfly -> Ring state
-  assembleCurrent: 0,
-  assembleTarget: 1,
-  ringCurrent: 0,
-  ringTarget: 0,
+  phase: 'forming', // 'forming' | 'holding' | 'dispersing' | 'ring'
   autoSequence: config.autoSequence,
-  butterflyHoldElapsed: 0,
-  manualScrub: false,
-
-  // Logo sequence & disperse state
-  logoAutoPlay: config.logoAutoPlay,
-  logoManualStage: false,
-  logoTimeline: 0,
+  manualOverride: false,
   logoLoaded: false,
-  logoDisperseCurrent: 0,
-  logoDisperseTarget: 0,
-  logoDisperseHoldElapsed: 0,
-  logoDisperseManual: false,
+  ringLoaded: false,
+
+  logoTimeline: 0,
+  holdElapsed: 0,
+
+  disperseCurrent: 0,
+  disperseTarget: 0,
+
+  ringDropCurrent: 0,
+  ringDropTarget: 0,
 
   targetPalette: {
     primary: initialPalette.primary.clone(),
@@ -338,15 +315,13 @@ const state = {
 };
 
 function updateTelemetryBadge() {
-  const count =
-    config.sceneMode === 'logo' ? config.logoParticleCount : config.particleCount;
-  if (perfCountEl) perfCountEl.textContent = `${Math.round(count / 1000)}k GPU pts`;
-  if (perfDrawEl) perfDrawEl.textContent = '1 draw call';
-}
-
-function syncAutoRotate() {
-  controls.autoRotate =
-    config.sceneMode === 'logo' ? config.logoAutoRotate : config.autoRotate;
+  if (perfCountEl) {
+    perfCountEl.textContent = `${Math.round(config.logoParticleCount / 1000)}k GPU pts`;
+  }
+  if (perfDrawEl) {
+    const ringShown = ringController && ringController.ringPivot.visible;
+    perfDrawEl.textContent = ringShown ? '3D Ring + Dust' : '1 draw call';
+  }
 }
 
 function setActiveStateButton(name) {
@@ -360,7 +335,6 @@ function getLogoTimingProfile() {
   const d2 = 2.7 / Math.max(0.2, config.logoRightSpeed);
   const d3 = 2.6 / Math.max(0.2, config.logoArcSpeed);
   const t1 = config.logoStageDelay;
-  // Letter V (left sticks + top arc) starts together at t = 0; butterfly wing launches after Stage Delay
   const total = Math.max(d1, d3, t1 + d2);
   return { d1, d2, d3, t1, total };
 }
@@ -382,174 +356,142 @@ function applyLogoTimelineToStages(t) {
   logoUniforms.uSticksProgress.value = sticks;
   logoUniforms.uRightProgress.value = right;
   logoUniforms.uArcProgress.value = arc;
+}
 
-  if (sliderEl && config.sceneMode === 'logo') {
-    sliderEl.value = t.toFixed(3);
+function updateBottomSliderFromState() {
+  if (!sliderEl) return;
+  // Map full journey onto 0..1 slider:
+  //   0.00 -> 0.45 : Logo forms
+  //   0.45 -> 0.72 : Logo disperses
+  //   0.72 -> 1.00 : 3D Ring drops into center
+  const combined =
+    state.logoTimeline * 0.45 +
+    state.disperseCurrent * 0.27 +
+    state.ringDropCurrent * 0.28;
+  sliderEl.value = clamp01(combined).toFixed(3);
+}
+
+function replayFullSequence() {
+  state.manualOverride = false;
+  state.autoSequence = config.autoSequence;
+  state.phase = 'forming';
+  state.logoTimeline = 0;
+  state.holdElapsed = 0;
+  state.disperseCurrent = 0;
+  state.disperseTarget = 0;
+  state.ringDropCurrent = 0;
+  state.ringDropTarget = 0;
+  ringSpinAccum = 0;
+
+  config.logoDisperseProgress = 0;
+  config.ringDropProgress = 0;
+  logoUniforms.uDisperse.value = 0;
+  logoUniforms.uDustDim.value = 1.0;
+
+  applyLogoTimelineToStages(0);
+  updateRingTransform(0, uniformsTime());
+  setActiveStateButton('logo');
+  updateBottomSliderFromState();
+  updateTelemetryBadge();
+  debugPanel?.refreshAll();
+}
+
+function uniformsTime() {
+  return logoUniforms.uTime.value;
+}
+
+function jumpToStage(stage) {
+  state.manualOverride = false;
+  state.autoSequence = false;
+
+  if (stage === 'logo') {
+    state.phase = 'holding';
+    state.logoTimeline = 1;
+    state.holdElapsed = 0;
+    state.disperseTarget = 0;
+    state.ringDropTarget = 0;
+    applyLogoTimelineToStages(1);
+    setActiveStateButton('logo');
+  } else if (stage === 'disperse') {
+    state.phase = 'dispersing';
+    state.logoTimeline = 1;
+    state.disperseTarget = 1;
+    state.ringDropTarget = 0;
+    applyLogoTimelineToStages(1);
+    setActiveStateButton('disperse');
+  } else if (stage === 'ring') {
+    state.phase = 'ring';
+    state.logoTimeline = 1;
+    state.disperseTarget = 1;
+    state.ringDropTarget = 1;
+    applyLogoTimelineToStages(1);
+    setActiveStateButton('ring');
   }
+  debugPanel?.refreshAll();
+}
+
+function scrubMasterSlider(val) {
+  const v = clamp01(val);
+  state.manualOverride = true;
+  state.autoSequence = false;
+
+  const logoT = clamp01(v / 0.45);
+  const dispT = clamp01((v - 0.45) / 0.27);
+  const ringT = clamp01((v - 0.72) / 0.28);
+
+  state.logoTimeline = logoT;
+  applyLogoTimelineToStages(logoT);
+
+  state.disperseCurrent = dispT;
+  state.disperseTarget = dispT;
+  config.logoDisperseProgress = Math.round(dispT * 1000) / 1000;
+  logoUniforms.uDisperse.value = dispT;
+
+  state.ringDropCurrent = ringT;
+  state.ringDropTarget = ringT;
+  config.ringDropProgress = Math.round(ringT * 1000) / 1000;
+  logoUniforms.uDustDim.value = THREE.MathUtils.lerp(
+    1.0,
+    config.keepDispersedDust ? 0.36 : 0.0,
+    ringT
+  );
+  updateRingTransform(ringT, uniformsTime());
+
+  if (ringT > 0.15) setActiveStateButton('ring');
+  else if (dispT > 0.2) setActiveStateButton('disperse');
+  else setActiveStateButton('logo');
+  updateTelemetryBadge();
 }
 
 function setLogoManualStage(stage, val) {
-  if (config.sceneMode !== 'logo') setSceneMode('logo');
-  state.logoAutoPlay = false;
-  config.logoAutoPlay = false;
-  state.logoManualStage = true;
+  state.manualOverride = true;
+  state.autoSequence = false;
+  const v = clamp01(val);
 
   if (stage === 'sticks') {
-    config.logoSticksProgress = val;
-    logoUniforms.uSticksProgress.value = val;
+    config.logoSticksProgress = v;
+    logoUniforms.uSticksProgress.value = v;
   } else if (stage === 'right') {
-    config.logoRightProgress = val;
-    logoUniforms.uRightProgress.value = val;
+    config.logoRightProgress = v;
+    logoUniforms.uRightProgress.value = v;
   } else if (stage === 'arc') {
-    config.logoArcProgress = val;
-    logoUniforms.uArcProgress.value = val;
+    config.logoArcProgress = v;
+    logoUniforms.uArcProgress.value = v;
+  } else if (stage === 'timeline') {
+    state.logoTimeline = v;
+    applyLogoTimelineToStages(v);
+  } else if (stage === 'disperse') {
+    state.disperseCurrent = v;
+    state.disperseTarget = v;
+    config.logoDisperseProgress = Math.round(v * 1000) / 1000;
+    logoUniforms.uDisperse.value = v;
+  } else if (stage === 'ringDrop') {
+    state.ringDropCurrent = v;
+    state.ringDropTarget = v;
+    config.ringDropProgress = Math.round(v * 1000) / 1000;
+    updateRingTransform(v, uniformsTime());
+    updateTelemetryBadge();
   }
-}
-
-function scrubLogoTimeline(t) {
-  if (config.sceneMode !== 'logo') setSceneMode('logo');
-  state.logoAutoPlay = false;
-  config.logoAutoPlay = false;
-  state.logoManualStage = false;
-  state.logoTimeline = clamp01(t);
-  applyLogoTimelineToStages(state.logoTimeline);
-}
-
-function setLogoDisperseProgress(val) {
-  if (config.sceneMode !== 'logo') setSceneMode('logo');
-  const clamped = clamp01(val);
-  state.logoDisperseManual = true;
-  state.logoDisperseCurrent = clamped;
-  state.logoDisperseTarget = clamped;
-  config.logoDisperseProgress = Math.round(clamped * 1000) / 1000;
-  logoUniforms.uDisperse.value = clamped;
-  setActiveStateButton(clamped > 0.35 ? 'scatter' : 'logo');
-}
-
-function triggerLogoDisperse() {
-  if (config.sceneMode !== 'logo') setSceneMode('logo');
-  // Ensure logo is formed so particles lift cleanly from the assembled logo
-  if (state.logoTimeline < 0.99) {
-    state.logoAutoPlay = false;
-    config.logoAutoPlay = false;
-    state.logoTimeline = 1;
-    applyLogoTimelineToStages(1);
-  }
-  state.logoDisperseManual = false;
-  state.logoDisperseTarget = 1;
-  setActiveStateButton('scatter');
-  debugPanel?.refreshAll();
-}
-
-function replayLogoSequence() {
-  if (config.sceneMode !== 'logo') setSceneMode('logo');
-  state.logoAutoPlay = true;
-  config.logoAutoPlay = true;
-  state.logoManualStage = false;
-  state.logoTimeline = 0;
-  state.logoDisperseManual = false;
-  state.logoDisperseCurrent = 0;
-  state.logoDisperseTarget = 0;
-  state.logoDisperseHoldElapsed = 0;
-  config.logoDisperseProgress = 0;
-  logoUniforms.uDisperse.value = 0;
-  applyLogoTimelineToStages(0);
-  setActiveStateButton('logo');
-  debugPanel?.refreshAll();
-}
-
-function setSceneMode(mode) {
-  config.sceneMode = mode;
-  const isLogo = mode === 'logo';
-  logoPoints.visible = isLogo;
-  particles.visible = !isLogo;
-  syncAutoRotate();
-  updateTelemetryBadge();
-
-  if (isLogo) {
-    setActiveStateButton('logo');
-    if (sliderEl) sliderEl.value = state.logoTimeline.toFixed(3);
-  } else {
-    syncHudFromState();
-  }
-  debugPanel?.refreshAll();
-}
-
-function syncHudFromState() {
-  if (config.sceneMode === 'logo') {
-    if (sliderEl) sliderEl.value = state.logoTimeline.toFixed(3);
-    setActiveStateButton('logo');
-    return;
-  }
-  const combined = state.assembleCurrent * 0.5 + state.ringCurrent * 0.5;
-  if (sliderEl) sliderEl.value = combined.toFixed(3);
-  if (combined < 0.25) setActiveStateButton('scatter');
-  else if (combined < 0.75) setActiveStateButton('butterfly');
-  else setActiveStateButton('ring');
-}
-
-function transitionTo(mode) {
-  if (mode === 'logo') {
-    if (config.sceneMode === 'logo' && state.logoDisperseTarget > 0.5) {
-      // Smoothly re-assemble from dispersed cloud back into the logo
-      state.logoDisperseManual = false;
-      state.logoDisperseTarget = 0;
-      state.logoDisperseHoldElapsed = 0;
-      setActiveStateButton('logo');
-      debugPanel?.refreshAll();
-      return;
-    }
-    replayLogoSequence();
-    return;
-  }
-
-  // Clicking Disperse while in Logo mode disperses the logo sparkles!
-  if (mode === 'scatter' && config.sceneMode === 'logo') {
-    triggerLogoDisperse();
-    return;
-  }
-
-  if (config.sceneMode !== 'butterfly') {
-    setSceneMode('butterfly');
-  }
-
-  state.manualScrub = false;
-  state.autoSequence = false;
-  config.autoSequence = false;
-  state.butterflyHoldElapsed = 0;
-
-  if (mode === 'butterfly') {
-    state.assembleTarget = 1;
-    state.ringTarget = 0;
-  } else if (mode === 'ring') {
-    state.assembleTarget = 1;
-    state.ringTarget = 1;
-  } else if (mode === 'scatter') {
-    state.assembleTarget = 0;
-    state.ringTarget = 0;
-  }
-  setActiveStateButton(mode);
-  debugPanel?.refreshAll();
-}
-
-function replaySequence() {
-  if (config.sceneMode !== 'butterfly') {
-    setSceneMode('butterfly');
-  }
-  state.manualScrub = false;
-  state.autoSequence = true;
-  config.autoSequence = true;
-  state.butterflyHoldElapsed = 0;
-  state.assembleCurrent = 0;
-  state.assembleTarget = 1;
-  state.ringCurrent = 0;
-  state.ringTarget = 0;
-  config.assembleProgress = 0;
-  config.ringProgress = 0;
-  uniforms.uAssemble.value = 0;
-  uniforms.uRingMorph.value = 0;
-  setActiveStateButton('butterfly');
-  debugPanel?.refreshAll();
 }
 
 function applyPalette(key) {
@@ -564,23 +506,11 @@ function applyPalette(key) {
   debugPanel?.syncColors(key, pal);
 }
 
-function rebuildParticles(count) {
-  const oldGeometry = geometry;
-  geometry = createButterflyParticleGeometry(count);
-  particles.geometry = geometry;
-  oldGeometry.dispose();
-  updateTelemetryBadge();
-}
-
 function rebuildLogoParticles(count = config.logoParticleCount) {
   config.logoParticleCount = count;
   if (!logoMeshData) return;
   const oldGeometry = logoGeometry;
-  logoGeometry = createLogoParticleGeometry(
-    logoMeshData,
-    count,
-    config.logoArcDensity
-  );
+  logoGeometry = createLogoParticleGeometry(logoMeshData, count, config.logoArcDensity);
   logoPoints.geometry = logoGeometry;
   oldGeometry.dispose();
   updateTelemetryBadge();
@@ -592,51 +522,54 @@ function resetCamera() {
   controls.update();
 }
 
-// Load logo.glb asynchronously and build its soft-sparkle GPU particle cloud
+// Load both GLB assets in parallel (logo.glb starts playback immediately while ring.glb loads!)
 loadLogoMeshData('./models/logo.glb')
   .then((data) => {
     logoMeshData = data;
     rebuildLogoParticles(config.logoParticleCount);
     state.logoLoaded = true;
-    if (config.sceneMode === 'logo') {
-      replayLogoSequence();
-    }
+    replayFullSequence();
   })
   .catch((err) => {
     console.error('Failed to load logo.glb:', err);
-    setSceneMode('butterfly');
   });
 
-// Create comprehensive Debug Panel (lil-gui) inside positioned container
+loadRingModel('./models/ring.glb', config.envIntensity)
+  .then((ctrl) => {
+    ringController = ctrl;
+    ringController.ringPivot.visible = false;
+    parallaxRig.add(ringController.ringPivot);
+    state.ringLoaded = true;
+    // If sequence already reached ring phase before ring finished downloading, show it cleanly
+    if (state.ringDropCurrent > 0.001) {
+      updateRingTransform(state.ringDropCurrent, uniformsTime());
+    }
+    updateTelemetryBadge();
+  })
+  .catch((err) => {
+    console.error('Failed to load ring.glb:', err);
+  });
+
+// Create focused Debug Panel (hidden by default & hidden on mobile)
 const debugPanel = createDebugPanel({
   container: debugContainerEl,
   config,
   defaults: DEFAULTS,
   palettes: PALETTES,
-  uniforms,
   logoUniforms,
-  material,
   logoMaterial,
-  particles,
   renderer,
   camera,
   controls,
   state,
   actions: {
-    rebuildParticles,
     rebuildLogoParticles,
     applyPalette,
-    setSceneMode,
-    transitionTo,
-    replaySequence,
-    replayLogoSequence,
-    scrubLogoTimeline,
+    replayFullSequence,
+    jumpToStage,
     setLogoManualStage,
-    setLogoDisperseProgress,
-    triggerLogoDisperse,
-    syncAutoRotate,
+    setEnvIntensity: (v) => ringController?.setEnvIntensity(v),
     resetCamera,
-    syncHudFromState,
   },
 });
 
@@ -652,7 +585,6 @@ function setDebugVisible(visible) {
 }
 setDebugVisible(false);
 updateTelemetryBadge();
-setActiveStateButton(config.sceneMode === 'logo' ? 'logo' : 'butterfly');
 
 debugToggleBtn?.addEventListener('click', () => {
   setDebugVisible(!debugVisible);
@@ -660,40 +592,13 @@ debugToggleBtn?.addEventListener('click', () => {
 
 // Bottom HUD event bindings
 stateButtons.forEach((btn) => {
-  btn.addEventListener('click', () => transitionTo(btn.dataset.state));
+  btn.addEventListener('click', () => jumpToStage(btn.dataset.state));
 });
 
-replayBtn?.addEventListener('click', () => {
-  if (config.sceneMode === 'logo') replayLogoSequence();
-  else replaySequence();
-});
+replayBtn?.addEventListener('click', replayFullSequence);
 
 sliderEl?.addEventListener('input', (e) => {
-  const val = parseFloat(e.target.value);
-  if (config.sceneMode === 'logo') {
-    scrubLogoTimeline(val);
-    return;
-  }
-
-  state.manualScrub = true;
-  state.autoSequence = false;
-  config.autoSequence = false;
-
-  const assembleVal = Math.min(1, val * 2);
-  const ringVal = Math.max(0, (val - 0.5) * 2);
-
-  state.assembleCurrent = assembleVal;
-  state.assembleTarget = assembleVal;
-  state.ringCurrent = ringVal;
-  state.ringTarget = ringVal;
-
-  config.assembleProgress = assembleVal;
-  config.ringProgress = ringVal;
-
-  uniforms.uAssemble.value = assembleVal;
-  uniforms.uRingMorph.value = ringVal;
-
-  syncHudFromState();
+  scrubMasterSlider(parseFloat(e.target.value));
 });
 
 swatchButtons.forEach((btn) => {
@@ -706,8 +611,7 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'Space') {
     e.preventDefault();
-    if (config.sceneMode === 'logo') replayLogoSequence();
-    else replaySequence();
+    replayFullSequence();
   } else if (e.code === 'KeyD' || e.code === 'KeyH') {
     setDebugVisible(!debugVisible);
   }
@@ -752,7 +656,6 @@ window.addEventListener('resize', () => {
 
   renderer.setPixelRatio(config.pixelRatio);
   renderer.setSize(w, h);
-  uniforms.uPixelRatio.value = config.pixelRatio;
   logoUniforms.uPixelRatio.value = config.pixelRatio;
 });
 
@@ -776,122 +679,97 @@ function animate(now) {
   const dt = Math.min((now - lastTime) * 0.001, 0.05);
   lastTime = now;
 
-  const elapsed = uniforms.uTime.value + dt;
-  uniforms.uTime.value = elapsed;
+  const elapsed = logoUniforms.uTime.value + dt;
   logoUniforms.uTime.value = elapsed;
 
-  if (config.sceneMode === 'logo') {
-    if (state.logoLoaded && state.logoAutoPlay && !state.logoManualStage) {
+  // --- Advance Cinematic Sequence ---
+  if (!state.manualOverride && state.logoLoaded) {
+    if (state.phase === 'forming') {
       const { total } = getLogoTimingProfile();
       state.logoTimeline = clamp01(state.logoTimeline + (dt * config.logoSpeed) / total);
       applyLogoTimelineToStages(state.logoTimeline);
       if (state.logoTimeline >= 1) {
-        state.logoAutoPlay = false;
-        config.logoAutoPlay = false;
+        state.phase = 'holding';
+        state.holdElapsed = 0;
       }
-    }
-
-    // Optional Auto-Disperse after logo finishes assembling & holds briefly
-    if (
-      state.logoLoaded &&
-      config.logoAutoDisperse &&
-      !state.logoDisperseManual &&
-      state.logoTimeline >= 0.995 &&
-      state.logoDisperseTarget < 0.5
-    ) {
-      state.logoDisperseHoldElapsed += dt;
-      if (state.logoDisperseHoldElapsed >= config.logoDisperseHold) {
-        state.logoDisperseTarget = 1;
-        setActiveStateButton('scatter');
+    } else if (state.phase === 'holding' && state.autoSequence) {
+      state.holdElapsed += dt;
+      if (state.holdElapsed >= config.logoHoldSec) {
+        state.phase = 'dispersing';
+        state.disperseTarget = 1;
+        setActiveStateButton('disperse');
       }
-    }
-
-    if (!state.logoDisperseManual) {
-      state.logoDisperseCurrent +=
-        (state.logoDisperseTarget - state.logoDisperseCurrent) *
-        (1 - Math.exp(-config.logoDisperseSpeed * dt));
-      if (Math.abs(state.logoDisperseTarget - state.logoDisperseCurrent) < 0.0008) {
-        state.logoDisperseCurrent = state.logoDisperseTarget;
-      }
-      logoUniforms.uDisperse.value = state.logoDisperseCurrent;
-      config.logoDisperseProgress = Math.round(state.logoDisperseCurrent * 1000) / 1000;
-    }
-  } else if (!state.manualScrub) {
-    const assembleRate =
-      state.assembleTarget > state.assembleCurrent
-        ? config.assembleSpeed
-        : config.assembleSpeed * 1.5;
-    state.assembleCurrent +=
-      (state.assembleTarget - state.assembleCurrent) * (1 - Math.exp(-assembleRate * dt));
-    if (Math.abs(state.assembleTarget - state.assembleCurrent) < 0.0008) {
-      state.assembleCurrent = state.assembleTarget;
-    }
-    uniforms.uAssemble.value = state.assembleCurrent;
-    config.assembleProgress = state.assembleCurrent;
-
-    if (state.autoSequence && state.assembleCurrent >= 0.985 && state.ringTarget < 0.5) {
-      state.butterflyHoldElapsed += dt;
-      if (state.butterflyHoldElapsed >= config.butterflyHoldSec) {
-        state.ringTarget = 1;
-        state.autoSequence = false;
+    } else if (state.phase === 'dispersing' && state.autoSequence) {
+      if (state.disperseCurrent >= config.ringDropAtDisperse) {
+        state.phase = 'ring';
+        state.ringDropTarget = 1;
         setActiveStateButton('ring');
       }
     }
 
-    state.ringCurrent +=
-      (state.ringTarget - state.ringCurrent) * (1 - Math.exp(-config.ringMorphSpeed * dt));
-    if (Math.abs(state.ringTarget - state.ringCurrent) < 0.0008) {
-      state.ringCurrent = state.ringTarget;
+    // Smoothly ease logo disperse
+    const dispRate = state.disperseTarget > state.disperseCurrent ? config.logoDisperseSpeed : 1.8;
+    state.disperseCurrent +=
+      (state.disperseTarget - state.disperseCurrent) * (1 - Math.exp(-dispRate * dt));
+    if (Math.abs(state.disperseTarget - state.disperseCurrent) < 0.0008) {
+      state.disperseCurrent = state.disperseTarget;
     }
-    uniforms.uRingMorph.value = state.ringCurrent;
-    config.ringProgress = state.ringCurrent;
+    logoUniforms.uDisperse.value = state.disperseCurrent;
+    config.logoDisperseProgress = Math.round(state.disperseCurrent * 1000) / 1000;
 
-    if (sliderEl) {
-      const combinedProgress = state.assembleCurrent * 0.5 + state.ringCurrent * 0.5;
-      sliderEl.value = combinedProgress.toFixed(3);
+    // Advance 3D Ring drop progress linearly (ease curve applied in updateRingTransform)
+    if (state.ringDropTarget > state.ringDropCurrent) {
+      state.ringDropCurrent = clamp01(
+        state.ringDropCurrent + dt / Math.max(0.25, config.ringDropDuration)
+      );
+    } else if (state.ringDropTarget < state.ringDropCurrent) {
+      state.ringDropCurrent = clamp01(state.ringDropCurrent - dt * 2.2);
     }
+    config.ringDropProgress = Math.round(state.ringDropCurrent * 1000) / 1000;
+
+    // Gently dim dispersed stardust behind the gleaming 3D ring
+    const dustTargetDim = config.keepDispersedDust ? 0.36 : 0.0;
+    logoUniforms.uDustDim.value = THREE.MathUtils.lerp(
+      1.0,
+      dustTargetDim,
+      state.ringDropCurrent
+    );
+
+    updateBottomSliderFromState();
   }
 
-  // Smoothly interpolate active color palette across both shaders
+  // Gentle luxury turntable spin once the 3D ring enters frame
+  if (state.ringDropCurrent > 0.1) {
+    ringSpinAccum += dt * config.ringAutoSpin * state.ringDropCurrent;
+  }
+  updateRingTransform(state.ringDropCurrent, elapsed);
+  studioLighting.update(elapsed);
+
+  // Smoothly interpolate active color palette
   const colorLerp = 1 - Math.exp(-4.5 * dt);
-  uniforms.uColorPrimary.value.lerp(state.targetPalette.primary, colorLerp);
-  uniforms.uColorSecondary.value.lerp(state.targetPalette.secondary, colorLerp);
-  uniforms.uColorAccent.value.lerp(state.targetPalette.accent, colorLerp);
-  uniforms.uColorBody.value.lerp(state.targetPalette.body, colorLerp);
+  logoUniforms.uColorPrimary.value.lerp(state.targetPalette.primary, colorLerp);
+  logoUniforms.uColorSecondary.value.lerp(state.targetPalette.secondary, colorLerp);
+  logoUniforms.uColorAccent.value.lerp(state.targetPalette.accent, colorLerp);
+  logoUniforms.uColorBody.value.lerp(state.targetPalette.body, colorLerp);
 
-  logoUniforms.uColorPrimary.value.copy(uniforms.uColorPrimary.value);
-  logoUniforms.uColorSecondary.value.copy(uniforms.uColorSecondary.value);
-  logoUniforms.uColorAccent.value.copy(uniforms.uColorAccent.value);
-  logoUniforms.uColorBody.value.copy(uniforms.uColorBody.value);
-
-  // Update 3D pointer repulsion in active object's local space
+  // Update 3D pointer repulsion in logo local space
   const pointerFresh = config.cursorEnabled && pointerInside && now - lastPointerMove < 1800;
   const targetActive = pointerFresh ? 1 : 0;
-  const nextActive =
-    uniforms.uMouseActive.value +
-    (targetActive - uniforms.uMouseActive.value) * (1 - Math.exp(-7.0 * dt));
-  uniforms.uMouseActive.value = nextActive;
-  logoUniforms.uMouseActive.value = nextActive;
+  logoUniforms.uMouseActive.value +=
+    (targetActive - logoUniforms.uMouseActive.value) * (1 - Math.exp(-7.0 * dt));
 
-  if (nextActive > 0.01) {
+  if (logoUniforms.uMouseActive.value > 0.01) {
     camera.getWorldDirection(planeNormal).negate();
     interactPlane.setFromNormalAndCoplanarPoint(planeNormal, scene.position);
     raycaster.setFromCamera(pointerNDC, camera);
     if (raycaster.ray.intersectPlane(interactPlane, hitWorld)) {
-      const mouseLerp = 1 - Math.exp(-16.0 * dt);
-      if (config.sceneMode === 'logo') {
-        hitLocal.copy(hitWorld);
-        logoPoints.worldToLocal(hitLocal);
-        logoUniforms.uMouse3D.value.lerp(hitLocal, mouseLerp);
-      } else {
-        hitLocal.copy(hitWorld);
-        particles.worldToLocal(hitLocal);
-        uniforms.uMouse3D.value.lerp(hitLocal, mouseLerp);
-      }
+      hitLocal.copy(hitWorld);
+      logoPoints.worldToLocal(hitLocal);
+      logoUniforms.uMouse3D.value.lerp(hitLocal, 1 - Math.exp(-16.0 * dt));
     }
   }
 
-  // Subtle inverse parallax tilt: cursor top-left (-x, +y) -> gently tilts toward bottom-right
+  // Subtle inverse parallax tilt: cursor top-left -> scene tilts softly toward bottom-right
   const parallaxActive = config.mouseParallax && pointerInside;
   const targetTiltY = parallaxActive ? -pointerNDC.x * config.mouseParallaxStrength : 0;
   const targetTiltX = parallaxActive ? pointerNDC.y * config.mouseParallaxStrength : 0;
@@ -906,6 +784,7 @@ function animate(now) {
   if (now - fpsLastSample >= 500) {
     const fps = Math.round((fpsFrames * 1000) / (now - fpsLastSample));
     if (perfFpsEl) perfFpsEl.textContent = `${fps} FPS`;
+    updateTelemetryBadge();
     fpsFrames = 0;
     fpsLastSample = now;
   }
