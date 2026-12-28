@@ -97,13 +97,13 @@ const DEFAULTS = {
   ringScale: 1.0,
   keepDispersedDust: true,
 
-  // 3D Ring Orientation & X-Axis Spin:
-  // Fast spin around X while dropping, decelerating smoothly into very slow X spin once settled
+  // 3D Ring Orientation & Spin (default: vertical Y axis — fast on drop, very slow once settled)
+  ringSpinAxis: 'Y',           // 'Y' | 'X' | 'Z' | 'Flower'
   ringRotX: 1.48,
   ringRotY: 0.0,
   ringRotZ: 0.0,
-  ringEntrySpinsX: 2.0,        // Fast 2 full rotations around X during drop
-  ringIdleSpinX: 0.12,         // Very slow continuous rotation around X once landed
+  ringEntrySpins: 2.0,         // Fast 2 full rotations during drop
+  ringIdleSpin: 0.12,          // Very slow continuous rotation once landed
   ringRestOwnAxis: 0.0,        // Optional static own-axis angle
   ringFloatAmp: 0.055,
 
@@ -285,7 +285,7 @@ parallaxRig.add(logoPoints);
 // 2. Real 3D Rose Gold & Diamond Ring (public/models/ring.glb)
 // =========================================================================
 let ringController = null;
-let ringIdleSpinXAccum = 0;
+let ringIdleSpinAccum = 0;
 
 function updateRingTransform(dropProgress, elapsed) {
   if (!ringController) return;
@@ -309,17 +309,20 @@ function updateRingTransform(dropProgress, elapsed) {
   const scaleMod = THREE.MathUtils.lerp(0.84, 1.0, Math.min(1, dropEased));
   ringPivot.scale.setScalar(config.ringScale * scaleMod);
 
-  // Fast spin around X while falling -> decelerates smoothly into ringRotX (flower facing viewer)
-  // -> seamlessly continues rotating very slowly around the X axis once settled!
-  const entrySpinX = (1 - spinEased) * (-Math.PI * 2 * config.ringEntrySpinsX);
-  ringPivot.rotation.set(
-    config.ringRotX + entrySpinX + ringIdleSpinXAccum,
-    config.ringRotY,
-    config.ringRotZ
-  );
+  // Fast spin during drop -> decelerates smoothly into landing pose -> very slow continuous spin
+  const totalSpin = (1 - spinEased) * (-Math.PI * 2 * config.ringEntrySpins) + ringIdleSpinAccum;
 
-  // Keep inner flower axis at its configured static angle
-  ringSpinNode.rotation.set(0, config.ringRestOwnAxis, 0);
+  const axis = config.ringSpinAxis;
+  ringPivot.rotation.set(
+    config.ringRotX + (axis === 'X' ? totalSpin : 0),
+    config.ringRotY + (axis === 'Y' ? totalSpin : 0),
+    config.ringRotZ + (axis === 'Z' ? totalSpin : 0)
+  );
+  ringSpinNode.rotation.set(
+    0,
+    config.ringRestOwnAxis + (axis === 'Flower' ? totalSpin : 0),
+    0
+  );
 }
 
 // =========================================================================
@@ -413,7 +416,7 @@ function replayFullSequence() {
   state.disperseTarget = 0;
   state.ringDropCurrent = 0;
   state.ringDropTarget = 0;
-  ringIdleSpinXAccum = 0;
+  ringIdleSpinAccum = 0;
 
   config.logoDisperseProgress = 0;
   config.ringDropProgress = 0;
@@ -441,7 +444,7 @@ function replayRingDropOnly() {
 
   state.ringDropCurrent = 0;
   state.ringDropTarget = 1;
-  ringIdleSpinXAccum = 0;
+  ringIdleSpinAccum = 0;
   config.ringDropProgress = 0;
   setActiveStateButton('ring');
   debugPanel?.refreshAll();
@@ -782,11 +785,11 @@ function animate(now) {
     updateBottomSliderFromState();
   }
 
-  // Smoothly blend into very slow continuous X-axis spin as the ring finishes settling
+  // Smoothly blend into very slow continuous spin as the ring finishes settling
   if (state.ringDropCurrent > 0.78) {
     const settleWeight = clamp01((state.ringDropCurrent - 0.78) / 0.22);
     const smoothWeight = settleWeight * settleWeight * (3 - 2 * settleWeight);
-    ringIdleSpinXAccum += dt * config.ringIdleSpinX * smoothWeight;
+    ringIdleSpinAccum += dt * config.ringIdleSpin * smoothWeight;
   }
   updateRingTransform(state.ringDropCurrent, elapsed);
   studioLighting.update(elapsed, config.glintSpeed);
