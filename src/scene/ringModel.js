@@ -159,41 +159,29 @@ export async function loadRingModel(url = './models/ring.glb', initialConfig, is
     }
 
     for (const { mat, baseColor } of diamondMaterials) {
-      if (isMobile) {
-        // Mobile fast-path: disable expensive secondary transmission FBO + 3x dispersion lookup!
-        // Uses single-pass high-IOR faceted studio cubemap reflections for 60 FPS diamond sparkle.
-        if ('transmission' in mat) mat.transmission = 0.0;
-        if ('dispersion' in mat) mat.dispersion = 0.0;
-        if ('thickness' in mat) mat.thickness = 0.0;
-        if ('metalness' in mat) mat.metalness = 0.22;
-        if ('roughness' in mat) mat.roughness = 0.0;
-        if ('ior' in mat) mat.ior = 2.417;
-        if ('envMapIntensity' in mat) mat.envMapIntensity = Math.min(cfg.diamondEnvBoost, 4.2);
-        if ('clearcoat' in mat) {
-          mat.clearcoat = 1.0;
-          mat.clearcoatRoughness = 0.01;
-        }
-        if ('specularIntensity' in mat) mat.specularIntensity = 1.0;
-        if ('emissive' in mat) {
-          mat.emissive.copy(baseColor);
-          mat.emissiveIntensity = Math.max(0.14, cfg.diamondSparkleGlow);
-        }
-      } else {
-        if ('ior' in mat) mat.ior = cfg.diamondIOR;
-        if ('transmission' in mat) mat.transmission = cfg.diamondTransmission;
-        if ('roughness' in mat) mat.roughness = cfg.diamondRoughness;
-        if ('thickness' in mat) mat.thickness = cfg.diamondThickness;
-        if ('dispersion' in mat) mat.dispersion = cfg.diamondDispersion;
-        if ('envMapIntensity' in mat) mat.envMapIntensity = cfg.diamondEnvBoost;
-        if ('clearcoat' in mat) {
-          mat.clearcoat = 1.0;
-          mat.clearcoatRoughness = 0.015;
-        }
-        if ('specularIntensity' in mat) mat.specularIntensity = 1.0;
-        if ('emissive' in mat) {
-          mat.emissive.copy(baseColor);
-          mat.emissiveIntensity = cfg.diamondSparkleGlow;
-        }
+      if (mat.color) {
+        const boost = cfg.diamondColorBoost ?? 1.0;
+        mat.color.setRGB(
+          Math.min(1, baseColor.r * boost),
+          Math.min(1, baseColor.g * boost),
+          Math.min(1, baseColor.b * boost)
+        );
+      }
+      if ('metalness' in mat) mat.metalness = cfg.diamondMetalness;
+      if ('ior' in mat) mat.ior = cfg.diamondIOR;
+      if ('transmission' in mat) mat.transmission = cfg.diamondTransmission;
+      if ('roughness' in mat) mat.roughness = cfg.diamondRoughness;
+      if ('thickness' in mat) mat.thickness = cfg.diamondThickness;
+      if ('dispersion' in mat) mat.dispersion = cfg.diamondDispersion;
+      if ('envMapIntensity' in mat) mat.envMapIntensity = cfg.diamondEnvBoost;
+      if ('clearcoat' in mat) {
+        mat.clearcoat = cfg.diamondClearcoat;
+        mat.clearcoatRoughness = 0.015;
+      }
+      if ('specularIntensity' in mat) mat.specularIntensity = 1.0;
+      if ('emissive' in mat) {
+        mat.emissive.copy(baseColor);
+        mat.emissiveIntensity = cfg.diamondSparkleGlow;
       }
       mat.needsUpdate = true;
     }

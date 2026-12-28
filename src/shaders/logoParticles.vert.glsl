@@ -21,6 +21,7 @@ uniform float uArcFeather;        // Softness width
 uniform float uArcFlyFromX;       // Optional horizontal offset for arc
 uniform float uDisperse;          // 0.0 = assembled logo, 1.0 = dispersed swirling stardust cloud
 uniform float uDustDim;           // Softly dims dispersed stardust behind the 3D ring (0..1)
+uniform float uDustKeepRatio;     // Fraction of particles kept as ambient dust behind ring (0..1)
 uniform float uLogoScale;
 
 // Coherent 3D Simplex Noise, Flight Dust Drift & Subtle Settled Micro-Noise
@@ -256,7 +257,10 @@ void main() {
     pos.xz = rot2(dFlight * (1.05 + aRandom.y * 0.65)) * pos.xz;
     pos += disperseFlow * (0.55 + uIdleDrift * 3.0) * dFlight * uLogoScale;
 
-    alpha = mix(alpha, 0.44 * uDustDim, dEase);
+    // Thin out excess background dust smoothly on mobile (keeps ambiance at ~1/4 GPU cost)
+    float keepMask = 1.0 - smoothstep(uDustKeepRatio - 0.06, uDustKeepRatio + 0.02, aRandom.z);
+    float dustVis = mix(1.0, keepMask, smoothstep(0.35, 0.9, uDisperse));
+    alpha = mix(alpha, 0.44 * uDustDim * dustVis, dEase);
     sizeMod = mix(sizeMod, 0.85, dEase) + dFlight * 0.22;
     energy = max(energy, dFlight * 0.9);
   }

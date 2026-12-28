@@ -103,6 +103,8 @@ const DEFAULTS = {
   ringStartY: 7.8,
   ringScale: 1.0,
   keepDispersedDust: true,
+  dustKeepRatio: isMobileDevice ? 0.25 : 1.0,
+  dustDimLevel: 0.42,
 
   // 3D Ring Orientation & Spin (pure Z axis — tuned dreamy 4s drop & gentle spin)
   // ringRestOwnAxis = 1.57 (90 deg) rotates the ring shank from vertical to horizontal!
@@ -115,19 +117,23 @@ const DEFAULTS = {
   ringRestOwnAxis: 1.57,
   ringFloatAmp: 0.035,
 
-  // 3D Ring Shaders (exact user-tuned 18K Gold + Rainbow Diamond + Studio Lighting)
+  // 3D Ring Shaders (desktop keeps exact tuned defaults; mobile starts with fast defaults, live-tunable in Debug!)
   goldTint: '#e0c01f',
   goldMetalness: 1.0,
   goldRoughness: 0.0,
   goldEnvBoost: 0.55,
   goldClearcoat: 0.0,
-  diamondIOR: 1.44,
-  diamondTransmission: 1.0,
+  diamondMetalness: isMobileDevice ? 0.22 : 0.0,
+  diamondColorBoost: isMobileDevice ? 1.2 : 1.0,
+  diamondClearcoat: 1.0,
+  diamondIOR: isMobileDevice ? 2.417 : 1.44,
+  diamondTransmission: isMobileDevice ? 0.0 : 1.0,
   diamondRoughness: 0.0,
-  diamondThickness: 2.35,
-  diamondDispersion: 1.08,
-  diamondEnvBoost: 5.0,
-  diamondSparkleGlow: 0.0,
+  diamondThickness: isMobileDevice ? 1.2 : 2.35,
+  diamondDispersion: isMobileDevice ? 0.0 : 1.08,
+  diamondEnvBoost: isMobileDevice ? 4.2 : 5.0,
+  diamondSparkleGlow: isMobileDevice ? 0.14 : 0.0,
+  transmissionResScale: isMobileDevice ? 0.3 : 0.75,
   studioExposure: 1.36,
   keyLightIntensity: 3.5,
   rimLightIntensity: 3.7,
@@ -204,10 +210,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = config.studioExposure;
-if (!isMobileDevice) {
-  // Slightly lower transmission FBO scale keeps laptops smooth with identical diamond sparkle
-  renderer.transmissionResolutionScale = 0.75;
-}
+renderer.transmissionResolutionScale = config.transmissionResScale;
 
 const scene = new THREE.Scene();
 
@@ -258,6 +261,7 @@ const logoUniforms = {
   uArcFlyFromX: { value: config.logoArcFlyFromX },
   uDisperse: { value: 0 },
   uDustDim: { value: 1.0 },
+  uDustKeepRatio: { value: config.dustKeepRatio },
   uLogoScale: { value: config.logoScale },
 
   uNoiseScale: { value: config.logoNoiseScale },
@@ -513,10 +517,10 @@ function scrubMasterSlider(val) {
   config.ringDropProgress = Math.round(ringT * 1000) / 1000;
   logoUniforms.uDustDim.value = THREE.MathUtils.lerp(
     1.0,
-    !isMobileDevice && config.keepDispersedDust ? 0.36 : 0.0,
+    config.keepDispersedDust ? config.dustDimLevel : 0.0,
     ringT
   );
-  logoPoints.visible = !(isMobileDevice && ringT > 0.85 && dispT > 0.95);
+  logoPoints.visible = config.keepDispersedDust || ringT < 0.98;
   updateRingTransform(ringT, logoUniforms.uTime.value);
 
   if (ringT > 0.15) setActiveStateButton('ring');
@@ -618,40 +622,27 @@ loadRingModel('./models/ring.glb', config, isMobileDevice)
     console.error('Failed to load ring.glb:', err);
   });
 
-// Create focused Debug Panel (hidden by default & hidden on mobile)
+// Create Debug Panel (temporarily enabled on mobile too for live diamond shader tuning)
 const debugPanel = createDebugPanel({
   container: debugContainerEl,
   config,
   defaults: DEFAULTS,
-  palettes: PALETTES,
-  logoUniforms,
-  logoMaterial,
   renderer,
-  camera,
-  controls,
-  state,
+  logoUniforms,
   actions: {
-    rebuildLogoParticles,
-    applyPalette,
     replayFullSequence,
     replayRingDropOnly,
-    jumpToStage,
-    setLogoManualStage,
     applyRingMaterials: () => ringController?.applyMaterialSettings(config),
     applyStudioLights: () => studioLighting.applyLightSettings(config),
-    resetCamera,
   },
 });
 
-const isMobileViewport = () => window.matchMedia('(max-width: 768px)').matches;
-
 let debugVisible = false;
 function setDebugVisible(visible) {
-  const nextVisible = isMobileViewport() ? false : visible;
-  debugVisible = nextVisible;
-  debugContainerEl?.classList.toggle('is-hidden', !nextVisible);
-  debugPanel.gui.show(nextVisible);
-  debugToggleBtn?.classList.toggle('active', nextVisible);
+  debugVisible = visible;
+  debugContainerEl?.classList.toggle('is-hidden', !visible);
+  debugPanel.gui.show(visible);
+  debugToggleBtn?.classList.toggle('active', visible);
 }
 setDebugVisible(false);
 updateTelemetryBadge();
@@ -716,10 +707,6 @@ window.addEventListener('pointerleave', () => {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
-
-  if (isMobileViewport() && debugVisible) {
-    setDebugVisible(false);
-  }
 
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -797,15 +784,14 @@ function animate(now) {
     }
     config.ringDropProgress = Math.round(state.ringDropCurrent * 1000) / 1000;
 
-    // Gently dim dispersed stardust behind the gleaming 3D ring.
-    // On mobile, fade background dust completely out & disable particle draw call during ring showcase!
-    const dustTargetDim = !isMobileDevice && config.keepDispersedDust ? 0.36 : 0.0;
+    // Gently dim dispersed stardust behind the gleaming 3D ring (keeps ~25% motes on mobile!)
+    const dustTargetDim = config.keepDispersedDust ? config.dustDimLevel : 0.0;
     logoUniforms.uDustDim.value = THREE.MathUtils.lerp(
       1.0,
       dustTargetDim,
       state.ringDropCurrent
     );
-    logoPoints.visible = !(isMobileDevice && state.ringDropCurrent > 0.85 && state.disperseCurrent > 0.95);
+    logoPoints.visible = config.keepDispersedDust || state.ringDropCurrent < 0.98;
 
     updateBottomSliderFromState();
   }

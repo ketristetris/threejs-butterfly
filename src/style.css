@@ -332,16 +332,31 @@ body {
 
 @media (max-width: 768px) {
   .hud-top {
-    top: 14px;
-    left: 14px;
-    right: 14px;
+    top: 12px;
+    left: 12px;
+    right: 12px;
   }
 
-  .perf-badge,
-  .debug-toggle-btn,
-  .debug-container,
+  .brand {
+    padding: 6px 11px;
+  }
+
+  .perf-badge {
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+
+  .perf-badge .sep:nth-of-type(2),
+  #perf-draws,
   .hint-debug {
     display: none !important;
+  }
+
+  .debug-container {
+    top: 54px;
+    right: 12px;
+    max-width: calc(100vw - 24px);
+    max-height: 52vh;
   }
 
   .controls-panel {
