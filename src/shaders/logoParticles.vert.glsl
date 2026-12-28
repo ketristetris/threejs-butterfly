@@ -1,4 +1,5 @@
 attribute vec3 aScatter;
+attribute vec3 aDisperse;
 attribute vec4 aPart;   // x: partId (0=leftSticks, 1=rightButterfly, 2=arc), y: revealParam (0..1), z: sparkleWeight, w: sizeScale
 attribute vec3 aRandom; // per-particle random seeds
 
@@ -9,15 +10,16 @@ uniform float uAlphaMult;
 uniform float uGlowBoost;
 uniform float uShimmerSpeed;
 
-// Logo 3-stage sequence uniforms
-uniform float uSticksProgress;    // Stage 1: two leftmost sticks poured as a grouped sand stream
+// Logo sequence & disperse uniforms
+uniform float uSticksProgress;    // Stage 1a: two leftmost sticks poured as a grouped sand stream
 uniform float uSticksScatter;     // Stream length / spread for left sticks
 uniform float uSticksSizeMult;    // Size multiplier for stick particles
 uniform float uRightProgress;     // Stage 2: right butterfly part of logo.glb glides in as a stream from the side
 uniform vec3 uButterflyFlyOffset; // Launch offset from which the logo's butterfly stream flies in
-uniform float uArcProgress;       // Stage 3: top arc reveals strictly left -> right
-uniform float uArcFeather;        // Softness width of left-to-right arc wave
-uniform float uArcFlyFromX;       // Horizontal launch side for arc sand stream (negative = left side)
+uniform float uArcProgress;       // Stage 1b: top arc synced with left sticks
+uniform float uArcFeather;        // Softness width
+uniform float uArcFlyFromX;       // Optional horizontal offset for arc
+uniform float uDisperse;          // 0.0 = assembled logo, 1.0 = dispersed swirling stardust cloud
 uniform float uLogoScale;
 
 // Coherent 3D Simplex Noise, Flight Dust Drift & Subtle Settled Micro-Noise
@@ -122,6 +124,12 @@ vec3 noiseFlow3D(vec3 p) {
   return vec3(nx, ny, nz);
 }
 
+mat2 rot2(float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return mat2(c, -s, s, c);
+}
+
 void main() {
   float partId = aPart.x;
   float revealParam = aPart.y;
@@ -223,10 +231,33 @@ void main() {
     energy = flightPeak;
   }
 
-  // Whisper-subtle living shimmer noise once settled in place (barely perceptible, dreamy sparkle motion)
-  if (uSettleNoise > 0.0001 && settled > 0.01) {
+  // Whisper-subtle living shimmer noise once settled in place (fades out during disperse)
+  if (uSettleNoise > 0.0001 && settled > 0.01 && uDisperse < 0.99) {
     vec3 calmFlow = noiseFlow3D(targetPos * (uNoiseScale * 1.25) + vec3(uTime * 0.22, -uTime * 0.16, uTime * 0.12));
-    pos += calmFlow * uSettleNoise * settled * uLogoScale;
+    pos += calmFlow * uSettleNoise * settled * (1.0 - uDisperse) * uLogoScale;
+  }
+
+  // Optional Disperse: smoothly lifts logo sparkles into a swirling cosmic stardust cloud
+  if (uDisperse > 0.001) {
+    float dStagger = 0.42;
+    float localD = clamp((uDisperse - aRandom.x * dStagger) / (1.0 - dStagger), 0.0, 1.0);
+    float dEase = localD * localD * localD * (localD * (localD * 6.0 - 15.0) + 10.0);
+    float dFlight = sin(dEase * PI);
+
+    vec3 cloudPos = aDisperse;
+    float cloudSpin = uTime * 0.09 * (0.6 + aRandom.y * 0.75);
+    cloudPos.xz = rot2(cloudSpin) * cloudPos.xz;
+
+    vec3 disperseFlow = noiseFlow3D(pos * (uNoiseScale * 0.7) + vec3(nTime * 1.2, -nTime * 0.8, nTime * 0.5));
+    cloudPos += disperseFlow * 0.48;
+
+    pos = mix(pos, cloudPos, dEase);
+    pos.xz = rot2(dFlight * (1.05 + aRandom.y * 0.65)) * pos.xz;
+    pos += disperseFlow * (0.55 + uIdleDrift * 3.0) * dFlight * uLogoScale;
+
+    alpha = mix(alpha, 0.44, dEase);
+    sizeMod = mix(sizeMod, 0.85, dEase) + dFlight * 0.22;
+    energy = max(energy, dFlight * 0.9);
   }
 
   // Interactive 3D Cursor Repulsion

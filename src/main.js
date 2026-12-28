@@ -90,6 +90,10 @@ const DEFAULTS = {
   logoArcFeather: 0.22,
   logoArcFlyFromX: 0.0,
   logoArcDensity: 1.0,
+  logoAutoDisperse: false,
+  logoDisperseHold: 2.5,
+  logoDisperseSpeed: 0.75,
+  logoDisperseProgress: 0,
   logoNoiseStrength: 0.15,
   logoNoiseScale: 0.72,
   logoNoiseSpeed: 0.06,
@@ -265,6 +269,7 @@ const logoUniforms = {
   uArcProgress: { value: 0 },
   uArcFeather: { value: config.logoArcFeather },
   uArcFlyFromX: { value: config.logoArcFlyFromX },
+  uDisperse: { value: 0 },
   uLogoScale: { value: config.logoScale },
 
   uNoiseScale: { value: config.logoNoiseScale },
@@ -314,11 +319,15 @@ const state = {
   butterflyHoldElapsed: 0,
   manualScrub: false,
 
-  // Logo 3-stage sequence state
+  // Logo sequence & disperse state
   logoAutoPlay: config.logoAutoPlay,
   logoManualStage: false,
   logoTimeline: 0,
   logoLoaded: false,
+  logoDisperseCurrent: 0,
+  logoDisperseTarget: 0,
+  logoDisperseHoldElapsed: 0,
+  logoDisperseManual: false,
 
   targetPalette: {
     primary: initialPalette.primary.clone(),
@@ -406,12 +415,44 @@ function scrubLogoTimeline(t) {
   applyLogoTimelineToStages(state.logoTimeline);
 }
 
+function setLogoDisperseProgress(val) {
+  if (config.sceneMode !== 'logo') setSceneMode('logo');
+  const clamped = clamp01(val);
+  state.logoDisperseManual = true;
+  state.logoDisperseCurrent = clamped;
+  state.logoDisperseTarget = clamped;
+  config.logoDisperseProgress = Math.round(clamped * 1000) / 1000;
+  logoUniforms.uDisperse.value = clamped;
+  setActiveStateButton(clamped > 0.35 ? 'scatter' : 'logo');
+}
+
+function triggerLogoDisperse() {
+  if (config.sceneMode !== 'logo') setSceneMode('logo');
+  // Ensure logo is formed so particles lift cleanly from the assembled logo
+  if (state.logoTimeline < 0.99) {
+    state.logoAutoPlay = false;
+    config.logoAutoPlay = false;
+    state.logoTimeline = 1;
+    applyLogoTimelineToStages(1);
+  }
+  state.logoDisperseManual = false;
+  state.logoDisperseTarget = 1;
+  setActiveStateButton('scatter');
+  debugPanel?.refreshAll();
+}
+
 function replayLogoSequence() {
   if (config.sceneMode !== 'logo') setSceneMode('logo');
   state.logoAutoPlay = true;
   config.logoAutoPlay = true;
   state.logoManualStage = false;
   state.logoTimeline = 0;
+  state.logoDisperseManual = false;
+  state.logoDisperseCurrent = 0;
+  state.logoDisperseTarget = 0;
+  state.logoDisperseHoldElapsed = 0;
+  config.logoDisperseProgress = 0;
+  logoUniforms.uDisperse.value = 0;
   applyLogoTimelineToStages(0);
   setActiveStateButton('logo');
   debugPanel?.refreshAll();
@@ -449,7 +490,22 @@ function syncHudFromState() {
 
 function transitionTo(mode) {
   if (mode === 'logo') {
+    if (config.sceneMode === 'logo' && state.logoDisperseTarget > 0.5) {
+      // Smoothly re-assemble from dispersed cloud back into the logo
+      state.logoDisperseManual = false;
+      state.logoDisperseTarget = 0;
+      state.logoDisperseHoldElapsed = 0;
+      setActiveStateButton('logo');
+      debugPanel?.refreshAll();
+      return;
+    }
     replayLogoSequence();
+    return;
+  }
+
+  // Clicking Disperse while in Logo mode disperses the logo sparkles!
+  if (mode === 'scatter' && config.sceneMode === 'logo') {
+    triggerLogoDisperse();
     return;
   }
 
@@ -576,6 +632,8 @@ const debugPanel = createDebugPanel({
     replayLogoSequence,
     scrubLogoTimeline,
     setLogoManualStage,
+    setLogoDisperseProgress,
+    triggerLogoDisperse,
     syncAutoRotate,
     resetCamera,
     syncHudFromState,
@@ -724,6 +782,32 @@ function animate(now) {
         state.logoAutoPlay = false;
         config.logoAutoPlay = false;
       }
+    }
+
+    // Optional Auto-Disperse after logo finishes assembling & holds briefly
+    if (
+      state.logoLoaded &&
+      config.logoAutoDisperse &&
+      !state.logoDisperseManual &&
+      state.logoTimeline >= 0.995 &&
+      state.logoDisperseTarget < 0.5
+    ) {
+      state.logoDisperseHoldElapsed += dt;
+      if (state.logoDisperseHoldElapsed >= config.logoDisperseHold) {
+        state.logoDisperseTarget = 1;
+        setActiveStateButton('scatter');
+      }
+    }
+
+    if (!state.logoDisperseManual) {
+      state.logoDisperseCurrent +=
+        (state.logoDisperseTarget - state.logoDisperseCurrent) *
+        (1 - Math.exp(-config.logoDisperseSpeed * dt));
+      if (Math.abs(state.logoDisperseTarget - state.logoDisperseCurrent) < 0.0008) {
+        state.logoDisperseCurrent = state.logoDisperseTarget;
+      }
+      logoUniforms.uDisperse.value = state.logoDisperseCurrent;
+      config.logoDisperseProgress = Math.round(state.logoDisperseCurrent * 1000) / 1000;
     }
   } else if (!state.manualScrub) {
     const assembleRate =

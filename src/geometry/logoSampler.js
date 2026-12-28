@@ -263,8 +263,24 @@ export function createLogoParticleGeometry(
 
   const positions = new Float32Array(particleCount * 3);
   const scatter = new Float32Array(particleCount * 3);
+  const disperse = new Float32Array(particleCount * 3);
   const partAttr = new Float32Array(particleCount * 4);
   const randomAttr = new Float32Array(particleCount * 3);
+
+  // Fill 3-arm cosmic spiral stardust cloud target for smooth Logo -> Disperse transition
+  for (let i = 0; i < particleCount; i++) {
+    const i3 = i * 3;
+    const arm = i % 3;
+    const armAngle = (arm / 3) * Math.PI * 2;
+    const rad = 2.2 + Math.pow(rng(), 0.72) * 8.4;
+    const swirl = rad * 0.5 + armAngle + (rng() - 0.5) * 1.2;
+    const spreadY = (rng() - 0.5) * (2.6 + rad * 0.34);
+    const radialJitter = (rng() - 0.5) * 1.4;
+
+    disperse[i3] = Math.cos(swirl) * (rad + radialJitter);
+    disperse[i3 + 1] = spreadY + Math.sin(swirl * 1.5) * 0.85;
+    disperse[i3 + 2] = Math.sin(swirl) * (rad + radialJitter) * 0.82 - 0.4;
+  }
 
   // Allocate strictly proportional to real 3D surface area so sticks, butterfly,
   // and arc share identical particle density per square unit (arcDensityScale = 1.0)
@@ -405,9 +421,10 @@ export function createLogoParticleGeometry(
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('aScatter', new THREE.BufferAttribute(scatter, 3));
+  geometry.setAttribute('aDisperse', new THREE.BufferAttribute(disperse, 3));
   geometry.setAttribute('aPart', new THREE.BufferAttribute(partAttr, 4));
   geometry.setAttribute('aRandom', new THREE.BufferAttribute(randomAttr, 3));
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 16);
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 18);
 
   return geometry;
 }

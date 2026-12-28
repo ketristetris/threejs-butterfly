@@ -120,6 +120,19 @@ export function createDebugPanel({
     .name('Arc Density')
     .onChange(() => actions.rebuildLogoParticles(config.logoParticleCount));
 
+  // Post-animation Disperse option
+  fLogo.add(config, 'logoAutoDisperse').name('Auto Disperse After');
+  fLogo.add(config, 'logoDisperseHold', 0.0, 10.0, 0.1).name('Disperse Hold (s)');
+  fLogo.add(config, 'logoDisperseSpeed', 0.2, 2.5, 0.05).name('Disperse Speed');
+  fLogo
+    .add(config, 'logoDisperseProgress', 0, 1, 0.005)
+    .name('Disperse Progress')
+    .listen()
+    .onChange((v) => actions.setLogoDisperseProgress(v));
+  fLogo
+    .add({ disperseLogo: () => actions.triggerLogoDisperse() }, 'disperseLogo')
+    .name('✦ Disperse Logo');
+
   // Noise & Chaos controls
   fLogo
     .add(config, 'logoNoiseStrength', 0.0, 3.5, 0.05)
@@ -561,6 +574,7 @@ export function createDebugPanel({
       );
       logoUniforms.uArcFeather.value = config.logoArcFeather;
       logoUniforms.uArcFlyFromX.value = config.logoArcFlyFromX;
+      logoUniforms.uDisperse.value = 0;
       logoUniforms.uNoiseStrength.value = config.logoNoiseStrength;
       logoUniforms.uNoiseScale.value = config.logoNoiseScale;
       logoUniforms.uNoiseSpeed.value = config.logoNoiseSpeed;
