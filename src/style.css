@@ -330,21 +330,18 @@ body {
   text-align: center;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 768px) {
   .hud-top {
     top: 14px;
     left: 14px;
     right: 14px;
   }
 
-  .perf-badge {
-    display: none;
-  }
-
-  .debug-container {
-    top: 56px;
-    right: 12px;
-    max-width: calc(100vw - 24px);
+  .perf-badge,
+  .debug-toggle-btn,
+  .debug-container,
+  .hint-debug {
+    display: none !important;
   }
 
   .controls-panel {

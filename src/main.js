@@ -640,12 +640,15 @@ const debugPanel = createDebugPanel({
   },
 });
 
+const isMobileViewport = () => window.matchMedia('(max-width: 768px)').matches;
+
 let debugVisible = false;
 function setDebugVisible(visible) {
-  debugVisible = visible;
-  debugContainerEl?.classList.toggle('is-hidden', !visible);
-  debugPanel.gui.show(visible);
-  debugToggleBtn?.classList.toggle('active', visible);
+  const nextVisible = isMobileViewport() ? false : visible;
+  debugVisible = nextVisible;
+  debugContainerEl?.classList.toggle('is-hidden', !nextVisible);
+  debugPanel.gui.show(nextVisible);
+  debugToggleBtn?.classList.toggle('active', nextVisible);
 }
 setDebugVisible(false);
 updateTelemetryBadge();
@@ -739,6 +742,10 @@ window.addEventListener('pointerleave', () => {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
+
+  if (isMobileViewport() && debugVisible) {
+    setDebugVisible(false);
+  }
 
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
