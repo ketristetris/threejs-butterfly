@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 /**
  * Builds a complete, categorized lil-gui debug window wired to every visual,
- * physics, morph, logo sequence, color, and camera parameter in real time.
+ * physics, morph, logo sequence, noise/chaos, color, and camera parameter in real time.
  */
 export function createDebugPanel({
   container,
@@ -12,10 +12,8 @@ export function createDebugPanel({
   palettes,
   uniforms,
   logoUniforms,
-  flyUniforms,
   material,
   logoMaterial,
-  flyMaterial,
   particles,
   renderer,
   camera,
@@ -63,7 +61,7 @@ export function createDebugPanel({
     .onChange((v) => actions.setLogoManualStage('sticks', v));
 
   fLogo
-    .add(config, 'logoSticksScatter', 0.2, 4.0, 0.05)
+    .add(config, 'logoSticksScatter', 0.2, 4.5, 0.05)
     .name('Sticks Scatter')
     .onChange((v) => {
       logoUniforms.uSticksScatter.value = v;
@@ -78,27 +76,20 @@ export function createDebugPanel({
 
   syncable.logoRightProgress = fLogo
     .add(config, 'logoRightProgress', 0, 1, 0.005)
-    .name('2a. Right Wing Part')
+    .name('2. Butterfly (Right)')
     .listen()
     .onChange((v) => actions.setLogoManualStage('right', v));
 
-  syncable.logoFlightProgress = fLogo
-    .add(config, 'logoFlightProgress', 0, 1, 0.005)
-    .name('2b. Butterfly Fly-Out')
-    .listen()
-    .onChange((v) => actions.setLogoManualStage('flight', v));
-
-  fLogo.add(config, 'logoButterflyScale', 0.15, 1.0, 0.02).name('Butterfly Scale');
-  fLogo.add(config, 'logoFlightX', 0.5, 5.5, 0.05).name('Flight Offset X');
-  fLogo.add(config, 'logoFlightY', -1.5, 3.5, 0.05).name('Flight Lift Y');
-  fLogo.add(config, 'logoFlightZ', -2.0, 3.0, 0.05).name('Flight Depth Z');
-  fLogo
-    .add(config, 'logoButterflyFlap', 1.0, 8.0, 0.1)
-    .name('Flight Flap Speed')
-    .onChange((v) => {
-      flyUniforms.uFlapSpeed.value = v;
-    });
-  fLogo.add(config, 'logoButterflyFadeOut').name('Fade Out After Flight');
+  const syncFlyOffset = () => {
+    logoUniforms.uButterflyFlyOffset.value.set(
+      config.logoFlyFromX,
+      config.logoFlyFromY,
+      config.logoFlyFromZ
+    );
+  };
+  fLogo.add(config, 'logoFlyFromX', -4.0, 8.0, 0.1).name('Fly From X').onChange(syncFlyOffset);
+  fLogo.add(config, 'logoFlyFromY', -4.0, 4.0, 0.1).name('Fly From Y').onChange(syncFlyOffset);
+  fLogo.add(config, 'logoFlyFromZ', -4.0, 4.0, 0.1).name('Fly From Z').onChange(syncFlyOffset);
 
   syncable.logoArcProgress = fLogo
     .add(config, 'logoArcProgress', 0, 1, 0.005)
@@ -107,10 +98,46 @@ export function createDebugPanel({
     .onChange((v) => actions.setLogoManualStage('arc', v));
 
   fLogo
-    .add(config, 'logoArcFeather', 0.02, 0.35, 0.01)
+    .add(config, 'logoArcFeather', 0.02, 0.4, 0.01)
     .name('Arc Sweep Glow')
     .onChange((v) => {
       logoUniforms.uArcFeather.value = v;
+    });
+
+  // Noise & Chaos controls
+  fLogo
+    .add(config, 'logoNoiseStrength', 0.0, 3.5, 0.05)
+    .name('Noise Chaos')
+    .onChange((v) => {
+      logoUniforms.uNoiseStrength.value = v;
+    });
+
+  fLogo
+    .add(config, 'logoNoiseScale', 0.2, 2.5, 0.02)
+    .name('Noise Scale')
+    .onChange((v) => {
+      logoUniforms.uNoiseScale.value = v;
+    });
+
+  fLogo
+    .add(config, 'logoNoiseSpeed', 0.0, 2.0, 0.05)
+    .name('Noise Speed')
+    .onChange((v) => {
+      logoUniforms.uNoiseSpeed.value = v;
+    });
+
+  fLogo
+    .add(config, 'logoIdleDrift', 0.0, 0.25, 0.005)
+    .name('Idle Dust Drift')
+    .onChange((v) => {
+      logoUniforms.uIdleDrift.value = v;
+    });
+
+  fLogo
+    .add(config, 'logoSparkleIntensity', 0.0, 2.0, 0.05)
+    .name('Sparkle Glint')
+    .onChange((v) => {
+      logoUniforms.uSparkleIntensity.value = v;
     });
 
   fLogo
@@ -121,7 +148,7 @@ export function createDebugPanel({
     });
 
   syncable.logoParticleCount = fLogo
-    .add(config, 'logoParticleCount', [18000, 30000, 42000, 60000])
+    .add(config, 'logoParticleCount', [25000, 40000, 54000, 75000, 100000])
     .name('Logo Particles')
     .onChange((val) => actions.rebuildLogoParticles(Number(val)));
 
@@ -143,7 +170,6 @@ export function createDebugPanel({
     .onChange((v) => {
       uniforms.uBaseSize.value = v;
       logoUniforms.uBaseSize.value = v;
-      flyUniforms.uBaseSize.value = v;
     });
 
   syncable.alphaMult = fParticles
@@ -160,7 +186,6 @@ export function createDebugPanel({
     .onChange((v) => {
       uniforms.uGlowBoost.value = v;
       logoUniforms.uGlowBoost.value = v;
-      flyUniforms.uGlowBoost.value = v;
     });
 
   syncable.additiveBlending = fParticles
@@ -168,7 +193,7 @@ export function createDebugPanel({
     .name('Additive Blend')
     .onChange((useAdditive) => {
       const mode = useAdditive ? THREE.AdditiveBlending : THREE.NormalBlending;
-      [material, logoMaterial, flyMaterial].forEach((m) => {
+      [material, logoMaterial].forEach((m) => {
         m.blending = mode;
         m.needsUpdate = true;
       });
@@ -182,7 +207,6 @@ export function createDebugPanel({
       renderer.setSize(window.innerWidth, window.innerHeight);
       uniforms.uPixelRatio.value = pr;
       logoUniforms.uPixelRatio.value = pr;
-      flyUniforms.uPixelRatio.value = pr;
     });
   fParticles.close();
 
@@ -232,7 +256,6 @@ export function createDebugPanel({
     .name('Vortex Swirl')
     .onChange((v) => {
       uniforms.uSwirlStrength.value = v;
-      flyUniforms.uSwirlStrength.value = v;
     });
 
   fMorph
@@ -240,7 +263,6 @@ export function createDebugPanel({
     .name('Turbulence')
     .onChange((v) => {
       uniforms.uTurbulence.value = v;
-      flyUniforms.uTurbulence.value = v;
     });
 
   const morphActions = {
@@ -269,7 +291,6 @@ export function createDebugPanel({
     .name('Flap Amplitude')
     .onChange((v) => {
       uniforms.uFlapAmp.value = v;
-      flyUniforms.uFlapAmp.value = Math.min(1.1, v * 1.15);
     });
 
   fButterfly
@@ -277,7 +298,6 @@ export function createDebugPanel({
     .name('Hover Bob')
     .onChange((v) => {
       uniforms.uHoverAmp.value = v;
-      flyUniforms.uHoverAmp.value = v;
     });
 
   fButterfly
@@ -285,7 +305,6 @@ export function createDebugPanel({
     .name('Wingtip Flex Lag')
     .onChange((v) => {
       uniforms.uTipLag.value = v;
-      flyUniforms.uTipLag.value = v;
     });
 
   fButterfly
@@ -348,7 +367,6 @@ export function createDebugPanel({
       state.targetPalette.primary.set(hex);
       uniforms.uColorPrimary.value.set(hex);
       logoUniforms.uColorPrimary.value.set(hex);
-      flyUniforms.uColorPrimary.value.set(hex);
     });
 
   syncable.colorSecondary = fColors
@@ -358,17 +376,15 @@ export function createDebugPanel({
       state.targetPalette.secondary.set(hex);
       uniforms.uColorSecondary.value.set(hex);
       logoUniforms.uColorSecondary.value.set(hex);
-      flyUniforms.uColorSecondary.value.set(hex);
     });
 
   syncable.colorAccent = fColors
     .addColor(config, 'colorAccent')
-    .name('Accent / Edges')
+    .name('Accent / Sparkles')
     .onChange((hex) => {
       state.targetPalette.accent.set(hex);
       uniforms.uColorAccent.value.set(hex);
       logoUniforms.uColorAccent.value.set(hex);
-      flyUniforms.uColorAccent.value.set(hex);
     });
 
   syncable.colorBody = fColors
@@ -378,7 +394,6 @@ export function createDebugPanel({
       state.targetPalette.body.set(hex);
       uniforms.uColorBody.value.set(hex);
       logoUniforms.uColorBody.value.set(hex);
-      flyUniforms.uColorBody.value.set(hex);
     });
 
   syncable.bgCenter = fColors
@@ -401,7 +416,6 @@ export function createDebugPanel({
     .onChange((v) => {
       uniforms.uShimmerSpeed.value = v;
       logoUniforms.uShimmerSpeed.value = v;
-      flyUniforms.uShimmerSpeed.value = v;
     });
   fColors.close();
 
@@ -415,7 +429,6 @@ export function createDebugPanel({
     .onChange((v) => {
       uniforms.uMouseRadius.value = v;
       logoUniforms.uMouseRadius.value = v;
-      flyUniforms.uMouseRadius.value = v;
     });
 
   fCam
@@ -424,7 +437,6 @@ export function createDebugPanel({
     .onChange((v) => {
       uniforms.uMouseStrength.value = v;
       logoUniforms.uMouseStrength.value = v;
-      flyUniforms.uMouseStrength.value = v;
     });
 
   fCam
@@ -487,24 +499,17 @@ export function createDebugPanel({
 
       uniforms.uBaseSize.value = config.baseSize;
       logoUniforms.uBaseSize.value = config.baseSize;
-      flyUniforms.uBaseSize.value = config.baseSize;
 
       uniforms.uAlphaMult.value = config.alphaMult;
       logoUniforms.uAlphaMult.value = config.alphaMult;
 
       uniforms.uGlowBoost.value = config.glowBoost;
       logoUniforms.uGlowBoost.value = config.glowBoost;
-      flyUniforms.uGlowBoost.value = config.glowBoost;
 
       uniforms.uFlapSpeed.value = config.flapSpeed;
       uniforms.uFlapAmp.value = config.flapAmp;
       uniforms.uHoverAmp.value = config.hoverAmp;
       uniforms.uTipLag.value = config.tipLag;
-
-      flyUniforms.uFlapSpeed.value = config.logoButterflyFlap;
-      flyUniforms.uFlapAmp.value = Math.min(1.1, config.flapAmp * 1.15);
-      flyUniforms.uHoverAmp.value = config.hoverAmp;
-      flyUniforms.uTipLag.value = config.tipLag;
 
       uniforms.uRingSpinSpeed.value = config.ringSpinSpeed;
       uniforms.uRingTiltX.value = config.ringTiltX;
@@ -520,22 +525,26 @@ export function createDebugPanel({
 
       logoUniforms.uSticksScatter.value = config.logoSticksScatter;
       logoUniforms.uSticksSizeMult.value = config.logoSticksSize;
+      logoUniforms.uButterflyFlyOffset.value.set(
+        config.logoFlyFromX,
+        config.logoFlyFromY,
+        config.logoFlyFromZ
+      );
       logoUniforms.uArcFeather.value = config.logoArcFeather;
+      logoUniforms.uNoiseStrength.value = config.logoNoiseStrength;
+      logoUniforms.uNoiseScale.value = config.logoNoiseScale;
+      logoUniforms.uNoiseSpeed.value = config.logoNoiseSpeed;
+      logoUniforms.uIdleDrift.value = config.logoIdleDrift;
+      logoUniforms.uSparkleIntensity.value = config.logoSparkleIntensity;
       logoUniforms.uLogoScale.value = config.logoScale;
       logoUniforms.uMouseRadius.value = config.cursorRadius;
       logoUniforms.uMouseStrength.value = config.cursorStrength;
       logoUniforms.uShimmerSpeed.value = config.shimmerSpeed;
 
-      flyUniforms.uSwirlStrength.value = config.swirlStrength;
-      flyUniforms.uTurbulence.value = config.turbulence;
-      flyUniforms.uMouseRadius.value = config.cursorRadius;
-      flyUniforms.uMouseStrength.value = config.cursorStrength;
-      flyUniforms.uShimmerSpeed.value = config.shimmerSpeed;
-
       const blendMode = config.additiveBlending
         ? THREE.AdditiveBlending
         : THREE.NormalBlending;
-      [material, logoMaterial, flyMaterial].forEach((m) => {
+      [material, logoMaterial].forEach((m) => {
         m.blending = blendMode;
         m.needsUpdate = true;
       });
@@ -544,7 +553,6 @@ export function createDebugPanel({
       renderer.setSize(window.innerWidth, window.innerHeight);
       uniforms.uPixelRatio.value = config.pixelRatio;
       logoUniforms.uPixelRatio.value = config.pixelRatio;
-      flyUniforms.uPixelRatio.value = config.pixelRatio;
 
       particles.rotation.x = config.pitchX;
       controls.autoRotateSpeed = config.autoRotateSpeed;
