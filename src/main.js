@@ -71,10 +71,10 @@ const initialPalette = PALETTES.gold;
 const DEFAULTS = {
   sceneMode: 'logo', // 'logo' (logo.glb 3-stage sequence) | 'butterfly' (Butterfly -> Ring)
 
-  // Logo Animation (logo.glb — 1 draw call, grouped magic-sand stream + flight drift + subtle settled noise)
+  // Logo Animation (logo.glb — 1 draw call, 5.5s total, ~1.5s stagger between stages)
   logoAutoPlay: true,
   logoTimeline: 0,
-  logoSpeed: 0.78,
+  logoSpeed: 1.0,
   logoSticksProgress: 0,
   logoSticksScatter: 1.05,
   logoSticksSize: 0.95,
@@ -84,7 +84,7 @@ const DEFAULTS = {
   logoFlyFromZ: 0.85,
   logoArcProgress: 0,
   logoArcFeather: 0.22,
-  logoArcFlyFromX: -4.2,
+  logoArcFlyFromX: 4.4,
   logoNoiseStrength: 0.42,
   logoNoiseScale: 0.72,
   logoNoiseSpeed: 0.14,
@@ -343,13 +343,13 @@ function setActiveStateButton(name) {
 
 function applyLogoTimelineToStages(t) {
   const round3 = (v) => Math.round(clamp01(v) * 1000) / 1000;
-  // Tighter overlapping stages (~0.8–1.2s overlap before previous stage finishes):
-  // Stage 1 (0.00 -> 0.44): Two leftmost sticks stream in as golden sand
-  const sticks = round3(t / 0.44);
-  // Stage 2 (0.26 -> 0.72): Right butterfly part swoops in from the side while sticks finish
-  const right = round3((t - 0.26) / 0.46);
-  // Stage 3 (0.54 -> 1.00): Top arc streams in from the left side while butterfly settles
-  const arc = round3((t - 0.54) / 0.46);
+  // Total 5.5s at logoSpeed = 1.0 — each stage launches ~1.5s after the previous one starts:
+  // Stage 1 (0.00 -> 0.47, 0.0s -> 2.6s): Two leftmost sticks stream in
+  const sticks = round3(t / 0.47);
+  // Stage 2 (0.255 -> 0.745, 1.4s -> 4.1s): Right butterfly part swoops in from the right
+  const right = round3((t - 0.255) / 0.49);
+  // Stage 3 (0.525 -> 1.00, 2.9s -> 5.5s): Top arc swoops in from the right side
+  const arc = round3((t - 0.525) / 0.475);
 
   config.logoTimeline = round3(t);
   config.logoSticksProgress = sticks;
@@ -699,8 +699,8 @@ function animate(now) {
 
   if (config.sceneMode === 'logo') {
     if (state.logoLoaded && state.logoAutoPlay && !state.logoManualStage) {
-      // Total default sequence ~7.5 seconds at logoSpeed = 1.0
-      state.logoTimeline = clamp01(state.logoTimeline + (dt * config.logoSpeed) / 7.5);
+      // Total default sequence 5.5 seconds at logoSpeed = 1.0 (~1.5s stagger per stage)
+      state.logoTimeline = clamp01(state.logoTimeline + (dt * config.logoSpeed) / 5.5);
       applyLogoTimelineToStages(state.logoTimeline);
       if (state.logoTimeline >= 1) {
         state.logoAutoPlay = false;
