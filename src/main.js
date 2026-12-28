@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { loadLogoMeshData, createLogoParticleGeometry } from './geometry/logoSampler.js';
 import { createJewelryStudioLighting, loadRingModel } from './scene/ringModel.js';
 import logoVertexShader from './shaders/logoParticles.vert.glsl?raw';
@@ -247,15 +246,7 @@ const camera = new THREE.PerspectiveCamera(
   60
 );
 camera.position.set(0, 0.18, responsiveFrame.cameraZ);
-
-const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true;
-controls.dampingFactor = 0.055;
-controls.enablePan = false;
-controls.minDistance = responsiveFrame.aspect < 0.8 ? 5.5 : 3.0;
-controls.maxDistance = 24.0;
-controls.autoRotate = config.logoAutoRotate;
-controls.autoRotateSpeed = config.autoRotateSpeed;
+camera.lookAt(0, 0, 0);
 
 // =========================================================================
 // 1. Logo Particle System (logo.glb)
@@ -322,23 +313,54 @@ parallaxRig.add(logoPoints);
 let ringController = null;
 let ringIdleSpinAccum = 0;
 
+// Direct mouse/touch quaternion drag state — rotates ONLY the 3D Ring itself!
+const dragState = {
+  active: false,
+  pointerId: null,
+  lastX: 0,
+  lastY: 0,
+  velX: 0,
+  velY: 0,
+};
+const WORLD_X = new THREE.Vector3(1, 0, 0);
+const WORLD_Y = new THREE.Vector3(0, 1, 0);
+const qStepX = new THREE.Quaternion();
+const qStepY = new THREE.Quaternion();
+
+function resetRingUserRotation() {
+  dragState.active = false;
+  dragState.pointerId = null;
+  dragState.velX = 0;
+  dragState.velY = 0;
+  if (ringController) {
+    ringController.ringDragGroup.quaternion.identity();
+  }
+}
+
 function updateRingTransform(dropProgress, elapsed) {
   if (!ringController) return;
-  const { ringPivot, ringSpinNode } = ringController;
+  const { ringDropGroup, ringPivot, ringSpinNode } = ringController;
 
   if (dropProgress <= 0.001) {
-    ringPivot.visible = false;
+    ringDropGroup.visible = false;
+    canvas.classList.remove('can-drag-ring', 'is-dragging-ring');
     return;
   }
 
-  ringPivot.visible = true;
+  ringDropGroup.visible = true;
+  if (dropProgress > 0.25) {
+    canvas.classList.add('can-drag-ring');
+  } else {
+    canvas.classList.remove('can-drag-ring', 'is-dragging-ring');
+  }
+
   const dropEased = easeDropSettle(dropProgress);
   const spinEased = easeOutQuint(dropProgress);
   const landed = clamp01((dropProgress - 0.84) / 0.16);
 
   // Smooth descent from top (responsive startY above viewport) to center (0) + subtle float
   const floatY = Math.sin(elapsed * 1.15) * config.ringFloatAmp * landed;
-  ringPivot.position.set(
+  ringDropGroup.position.set(
     0,
     THREE.MathUtils.lerp(responsiveFrame.ringStartY, 0, dropEased) + floatY,
     0
@@ -346,7 +368,7 @@ function updateRingTransform(dropProgress, elapsed) {
 
   // Graceful scale-in as the ring drops into the focal plane
   const scaleMod = THREE.MathUtils.lerp(0.84, 1.0, Math.min(1, dropEased));
-  ringPivot.scale.setScalar(config.ringScale * scaleMod);
+  ringDropGroup.scale.setScalar(config.ringScale * scaleMod);
 
   // Fast spin during drop -> decelerates smoothly into landing pose -> very slow continuous spin
   const totalSpin = (1 - spinEased) * (-Math.PI * 2 * config.ringEntrySpins) + ringIdleSpinAccum;
@@ -397,7 +419,7 @@ function updateTelemetryBadge() {
     perfCountEl.textContent = `${Math.round(config.logoParticleCount / 1000)}k GPU pts`;
   }
   if (perfDrawEl) {
-    const ringShown = ringController && ringController.ringPivot.visible;
+    const ringShown = ringController && ringController.ringDropGroup.visible;
     perfDrawEl.textContent = ringShown ? '3D Ring + Dust' : '1 draw call';
   }
 }
@@ -456,6 +478,7 @@ function replayFullSequence() {
   state.ringDropCurrent = 0;
   state.ringDropTarget = 0;
   ringIdleSpinAccum = 0;
+  resetRingUserRotation();
 
   config.logoDisperseProgress = 0;
   config.ringDropProgress = 0;
@@ -484,6 +507,7 @@ function replayRingDropOnly() {
   state.ringDropCurrent = 0;
   state.ringDropTarget = 1;
   ringIdleSpinAccum = 0;
+  resetRingUserRotation();
   config.ringDropProgress = 0;
   setActiveStateButton('ring');
 }
@@ -604,8 +628,7 @@ function rebuildLogoParticles(count = config.logoParticleCount) {
 function resetCamera() {
   responsiveFrame = getResponsiveFraming(window.innerWidth, window.innerHeight);
   camera.position.set(0, 0.18, responsiveFrame.cameraZ);
-  controls.target.set(0, 0, 0);
-  controls.update();
+  camera.lookAt(0, 0, 0);
 }
 
 // Load both GLB assets in parallel
@@ -623,14 +646,14 @@ loadLogoMeshData('./models/logo.glb')
 loadRingModel('./models/ring.glb', config, isMobileDevice)
   .then((ctrl) => {
     ringController = ctrl;
-    parallaxRig.add(ringController.ringPivot);
+    parallaxRig.add(ringController.ringDropGroup);
 
     // Pre-compile ring PBR shaders & upload textures while hidden off-screen
     // so there is ZERO frame hitch when the ring starts dropping!
-    ringController.ringPivot.position.set(0, 999, 0);
-    ringController.ringPivot.visible = true;
+    ringController.ringDropGroup.position.set(0, 999, 0);
+    ringController.ringDropGroup.visible = true;
     renderer.compile(scene, camera);
-    ringController.ringPivot.visible = false;
+    ringController.ringDropGroup.visible = false;
 
     state.ringLoaded = true;
     if (state.ringDropCurrent > 0.001) {
@@ -669,7 +692,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// --- 3D Pointer Interaction ---
+// --- 3D Pointer Interaction & Ring-Only Drag Rotation ---
 const raycaster = new THREE.Raycaster();
 const pointerNDC = new THREE.Vector2();
 const interactPlane = new THREE.Plane();
@@ -686,9 +709,52 @@ function updatePointer(clientX, clientY) {
   lastPointerMove = performance.now();
 }
 
+function canRotateRingNow() {
+  return Boolean(ringController && state.ringDropCurrent > 0.25);
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  updatePointer(e.clientX, e.clientY);
+  if (!canRotateRingNow() || dragState.active) return;
+
+  dragState.active = true;
+  dragState.pointerId = e.pointerId;
+  dragState.lastX = e.clientX;
+  dragState.lastY = e.clientY;
+  dragState.velX = 0;
+  dragState.velY = 0;
+  canvas.classList.add('is-dragging-ring');
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    // Ignore if synthetic event
+  }
+});
+
 window.addEventListener('pointermove', (e) => {
   updatePointer(e.clientX, e.clientY);
+
+  if (dragState.active && e.pointerId === dragState.pointerId && canRotateRingNow()) {
+    const dx = e.clientX - dragState.lastX;
+    const dy = e.clientY - dragState.lastY;
+    dragState.lastX = e.clientX;
+    dragState.lastY = e.clientY;
+
+    const sensitivity = isMobileDevice ? 0.0085 : 0.0065;
+    dragState.velY = dx * sensitivity;
+    dragState.velX = dy * sensitivity;
+  }
 });
+
+function endRingDrag(e) {
+  if (!dragState.active || (e && e.pointerId !== dragState.pointerId)) return;
+  dragState.active = false;
+  dragState.pointerId = null;
+  canvas.classList.remove('is-dragging-ring');
+}
+
+window.addEventListener('pointerup', endRingDrag);
+window.addEventListener('pointercancel', endRingDrag);
 
 window.addEventListener('pointerleave', () => {
   pointerInside = false;
@@ -698,18 +764,12 @@ window.addEventListener('pointerleave', () => {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const prevZ = responsiveFrame.cameraZ;
   responsiveFrame = getResponsiveFraming(w, h);
 
   camera.aspect = responsiveFrame.aspect;
   camera.updateProjectionMatrix();
-
-  // Keep user's orbit direction while smoothly adapting camera distance to new viewport ratio
-  if (Math.abs(responsiveFrame.cameraZ - prevZ) > 0.05) {
-    const dir = camera.position.clone().sub(controls.target).normalize();
-    camera.position.copy(controls.target).addScaledVector(dir, responsiveFrame.cameraZ);
-  }
-  controls.minDistance = responsiveFrame.aspect < 0.8 ? 5.5 : 3.0;
+  camera.position.set(0, 0.18, responsiveFrame.cameraZ);
+  camera.lookAt(0, 0, 0);
 
   renderer.setPixelRatio(config.pixelRatio);
   renderer.setSize(w, h);
@@ -830,15 +890,37 @@ function animate(now) {
     }
   }
 
+  // Apply smooth world-axis drag rotation + silky inertia ONLY to the 3D Ring itself
+  if (ringController && state.ringDropCurrent > 0.25) {
+    if (Math.abs(dragState.velY) > 0.00005 || Math.abs(dragState.velX) > 0.00005) {
+      qStepY.setFromAxisAngle(WORLD_Y, dragState.velY);
+      qStepX.setFromAxisAngle(WORLD_X, dragState.velX);
+      ringController.ringDragGroup.quaternion
+        .premultiply(qStepY)
+        .premultiply(qStepX)
+        .normalize();
+
+      if (dragState.active) {
+        // Consume immediate drag delta so stopping pointer stops spinning cleanly
+        dragState.velX *= 0.25;
+        dragState.velY *= 0.25;
+      } else {
+        // Smooth velvet inertia coast after releasing mouse/finger
+        const decay = Math.exp(-5.2 * dt);
+        dragState.velX *= decay;
+        dragState.velY *= decay;
+      }
+    }
+  }
+
   // Subtle inverse parallax tilt: cursor top-left -> scene tilts softly toward bottom-right
-  const parallaxActive = config.mouseParallax && pointerInside;
+  const parallaxActive = config.mouseParallax && pointerInside && !dragState.active;
   const targetTiltY = parallaxActive ? -pointerNDC.x * config.mouseParallaxStrength : 0;
   const targetTiltX = parallaxActive ? pointerNDC.y * config.mouseParallaxStrength : 0;
   const tiltLerp = 1 - Math.exp(-3.0 * dt);
   parallaxRig.rotation.y += (targetTiltY - parallaxRig.rotation.y) * tiltLerp;
   parallaxRig.rotation.x += (targetTiltX - parallaxRig.rotation.x) * tiltLerp;
 
-  controls.update();
   renderer.render(scene, camera);
 
   fpsFrames++;

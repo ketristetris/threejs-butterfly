@@ -33,6 +33,15 @@ body {
   height: 100%;
   display: block;
   touch-action: none;
+  cursor: default;
+}
+
+#scene.can-drag-ring {
+  cursor: grab;
+}
+
+#scene.is-dragging-ring {
+  cursor: grabbing;
 }
 
 /* Top HUD */

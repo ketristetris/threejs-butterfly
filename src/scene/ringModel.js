@@ -80,8 +80,17 @@ export async function loadRingModel(url = './models/ring.glb', initialConfig, is
 
   const sourceRoot = gltf.scene.getObjectByName('RING_ROOT') || gltf.scene;
 
+  // Outer drop/scale/float wrapper -> middle user-drag wrapper -> inner animation pivot -> shank orientation
+  const ringDropGroup = new THREE.Group();
+  ringDropGroup.name = 'RingDropGroup';
+
+  const ringDragGroup = new THREE.Group();
+  ringDragGroup.name = 'RingUserDrag';
+  ringDropGroup.add(ringDragGroup);
+
   const ringPivot = new THREE.Group();
   ringPivot.name = 'RingShowcasePivot';
+  ringDragGroup.add(ringPivot);
 
   // Inner spin node rotates strictly around the ring's OWN flower axis (local Y)
   const ringSpinNode = new THREE.Group();
@@ -197,6 +206,8 @@ export async function loadRingModel(url = './models/ring.glb', initialConfig, is
   }
 
   return {
+    ringDropGroup,
+    ringDragGroup,
     ringPivot,
     ringSpinNode,
     applyMaterialSettings,
