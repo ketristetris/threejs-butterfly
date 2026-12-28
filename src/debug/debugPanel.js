@@ -2,7 +2,8 @@ import GUI from 'lil-gui';
 import * as THREE from 'three';
 
 /**
- * Clean, focused Debug Settings panel for the Logo -> Hold -> Disperse -> 3D Ring showcase.
+ * Clean, focused Debug Settings panel for the Logo -> Hold -> Disperse -> 3D Ring showcase,
+ * including full 3D Ring Rotation, Own-Axis Spin, and Gold/Diamond PBR Shader controls.
  */
 export function createDebugPanel({
   container,
@@ -17,21 +18,23 @@ export function createDebugPanel({
   state,
   actions,
 }) {
-  const gui = new GUI({ title: 'Debug Settings', width: 298, container });
+  const gui = new GUI({ title: 'Debug Settings', width: 304, container });
   gui.domElement.classList.add('butterfly-debug-gui');
 
   const syncable = {};
 
-  // --- 1. Sequence & 3D Ring ---
-  const fSeq = gui.addFolder('Sequence & 3D Ring');
+  // --- 1. Sequence & 3D Ring Rotation ---
+  const fSeq = gui.addFolder('Sequence & Ring Rotation');
   fSeq
     .add({ replay: () => actions.replayFullSequence() }, 'replay')
     .name('▶ Replay Full Sequence');
+  fSeq
+    .add({ replayDrop: () => actions.replayRingDropOnly() }, 'replayDrop')
+    .name('↓ Replay Ring Drop');
   fSeq.add({ toLogo: () => actions.jumpToStage('logo') }, 'toLogo').name('Jump → Logo');
   fSeq
     .add({ toDisperse: () => actions.jumpToStage('disperse') }, 'toDisperse')
     .name('Jump → Disperse');
-  fSeq.add({ toRing: () => actions.jumpToStage('ring') }, 'toRing').name('Jump → 3D Ring');
 
   fSeq
     .add(config, 'autoSequence')
@@ -58,25 +61,76 @@ export function createDebugPanel({
 
   fSeq.add(config, 'ringStartY', 4.0, 14.0, 0.2).name('Ring Start Y');
   fSeq.add(config, 'ringScale', 0.5, 2.0, 0.02).name('Ring Scale');
-  fSeq.add(config, 'ringAutoSpin', -1.5, 1.5, 0.02).name('Ring Spin Speed');
-  fSeq.add(config, 'ringTiltX', -1.2, 1.2, 0.02).name('Ring Tilt X');
-  fSeq.add(config, 'ringBaseYaw', -3.14, 3.14, 0.02).name('Ring Base Yaw');
-  fSeq.add(config, 'ringFloatAmp', 0.0, 0.3, 0.01).name('Ring Float Amp');
+
+  // Full 3-axis Orientation + Own-Axis Spin controls
+  fSeq.add(config, 'ringRotX', -3.14, 3.14, 0.01).name('Ring Rot X (Pitch)');
+  fSeq.add(config, 'ringRotY', -3.14, 3.14, 0.01).name('Ring Rot Y (Yaw)');
+  fSeq.add(config, 'ringRotZ', -3.14, 3.14, 0.01).name('Ring Rot Z (Roll)');
+  fSeq.add(config, 'ringEntryPitchOffset', -1.5, 1.5, 0.02).name('Drop Lay-Down Pitch');
+  fSeq.add(config, 'ringEntrySpins', -3.0, 3.0, 0.1).name('Drop Axis Spins');
+  fSeq.add(config, 'ringRestOwnAxis', -3.14, 3.14, 0.01).name('Rest Own-Axis Angle');
+  fSeq.add(config, 'ringOwnAxisSpin', -2.0, 2.0, 0.02).name('Idle Own-Axis Spin');
+  fSeq.add(config, 'ringFloatAmp', 0.0, 0.3, 0.005).name('Ring Float Amp');
   fSeq.add(config, 'keepDispersedDust').name('Keep Dust Behind Ring');
 
-  fSeq
-    .add(config, 'studioExposure', 0.5, 2.5, 0.02)
+  // --- 2. Ring Shaders & Studio Lights (Gold + Diamonds PBR) ---
+  const fRingShaders = gui.addFolder('Ring Shaders & Lights');
+  const syncMat = () => actions.applyRingMaterials();
+  const syncLights = () => actions.applyStudioLights();
+
+  fRingShaders.addColor(config, 'goldTint').name('Gold Tint').onChange(syncMat);
+  fRingShaders.add(config, 'goldMetalness', 0.0, 1.0, 0.01).name('Gold Metalness').onChange(syncMat);
+  fRingShaders.add(config, 'goldRoughness', 0.0, 1.0, 0.01).name('Gold Roughness').onChange(syncMat);
+  fRingShaders.add(config, 'goldEnvBoost', 0.0, 4.0, 0.05).name('Gold Env Boost').onChange(syncMat);
+  fRingShaders.add(config, 'goldClearcoat', 0.0, 1.0, 0.02).name('Gold Clearcoat').onChange(syncMat);
+
+  fRingShaders.add(config, 'diamondIOR', 1.2, 2.6, 0.01).name('Diamond IOR').onChange(syncMat);
+  fRingShaders
+    .add(config, 'diamondTransmission', 0.0, 1.0, 0.01)
+    .name('Diamond Transmission')
+    .onChange(syncMat);
+  fRingShaders
+    .add(config, 'diamondRoughness', 0.0, 0.5, 0.005)
+    .name('Diamond Roughness')
+    .onChange(syncMat);
+  fRingShaders
+    .add(config, 'diamondThickness', 0.0, 3.0, 0.05)
+    .name('Diamond Thickness')
+    .onChange(syncMat);
+  fRingShaders
+    .add(config, 'diamondDispersion', 0.0, 2.0, 0.02)
+    .name('Diamond Dispersion')
+    .onChange(syncMat);
+  fRingShaders
+    .add(config, 'diamondEnvBoost', 0.0, 5.0, 0.05)
+    .name('Diamond Env Boost')
+    .onChange(syncMat);
+  fRingShaders
+    .add(config, 'diamondSparkleGlow', 0.0, 1.5, 0.02)
+    .name('Diamond Inner Glow')
+    .onChange(syncMat);
+
+  fRingShaders
+    .add(config, 'studioExposure', 0.4, 3.0, 0.02)
     .name('Studio Exposure')
     .onChange((v) => {
       renderer.toneMappingExposure = v;
     });
+  fRingShaders
+    .add(config, 'keyLightIntensity', 0.0, 6.0, 0.1)
+    .name('Key Light')
+    .onChange(syncLights);
+  fRingShaders
+    .add(config, 'rimLightIntensity', 0.0, 6.0, 0.1)
+    .name('Rim Light')
+    .onChange(syncLights);
+  fRingShaders
+    .add(config, 'glintLightIntensity', 0.0, 15.0, 0.2)
+    .name('Sparkle Glint Light')
+    .onChange(syncLights);
+  fRingShaders.add(config, 'glintSpeed', 0.0, 3.0, 0.05).name('Glint Orbit Speed');
 
-  fSeq
-    .add(config, 'envIntensity', 0.2, 3.0, 0.05)
-    .name('Env Reflections')
-    .onChange((v) => actions.setEnvIntensity(v));
-
-  // --- 2. Logo Animation (logo.glb) ---
+  // --- 3. Logo Animation (logo.glb) ---
   const fLogo = gui.addFolder('Logo Animation (logo.glb)');
 
   fLogo
@@ -201,7 +255,7 @@ export function createDebugPanel({
     });
   fLogo.close();
 
-  // --- 3. Particles ---
+  // --- 4. Particles ---
   const fParticles = gui.addFolder('Particles');
   fParticles
     .add(config, 'baseSize', 0.3, 3.0, 0.05)
@@ -242,7 +296,7 @@ export function createDebugPanel({
     });
   fParticles.close();
 
-  // --- 4. Colors & Background ---
+  // --- 5. Colors & Background ---
   const fColors = gui.addFolder('Colors & Background');
   syncable.palette = fColors
     .add(config, 'palette', Object.keys(palettes))
@@ -295,7 +349,7 @@ export function createDebugPanel({
     });
   fColors.close();
 
-  // --- 5. Interaction & Camera ---
+  // --- 6. Interaction & Camera ---
   const fCam = gui.addFolder('Interaction & Camera');
   fCam.add(config, 'mouseParallax').name('Mouse Parallax Tilt');
   fCam.add(config, 'mouseParallaxStrength', 0.0, 0.3, 0.005).name('Tilt Strength');
@@ -333,7 +387,7 @@ export function createDebugPanel({
   fCam.add({ resetCamera: () => actions.resetCamera() }, 'resetCamera').name('Reset Camera');
   fCam.close();
 
-  // --- 6. Utilities ---
+  // --- 7. Utilities ---
   const fUtils = gui.addFolder('Utilities');
   fUtils
     .add(config, 'showBottomHud')
@@ -400,7 +454,9 @@ export function createDebugPanel({
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.toneMappingExposure = config.studioExposure;
       logoUniforms.uPixelRatio.value = config.pixelRatio;
-      actions.setEnvIntensity(config.envIntensity);
+
+      actions.applyRingMaterials();
+      actions.applyStudioLights();
 
       controls.autoRotate = config.logoAutoRotate;
       controls.autoRotateSpeed = config.autoRotateSpeed;

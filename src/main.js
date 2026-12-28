@@ -55,11 +55,17 @@ function clamp01(v) {
 function easeDropSettle(t) {
   const x = clamp01(t);
   if (x >= 1) return 1;
-  // Quintic ease-out + subtle damped spring cushion right as it lands
   const inv = 1 - x;
   const base = 1 - inv * inv * inv * inv;
-  const cushion = Math.sin(x * Math.PI * 1.85) * 0.032 * inv * x;
+  const cushion = Math.sin(x * Math.PI * 1.85) * 0.03 * inv * x;
   return base + cushion;
+}
+
+// Smooth quintic ease-out for graceful own-axis spin deceleration into resting pose
+function easeOutQuint(t) {
+  const x = clamp01(t);
+  const inv = 1 - x;
+  return 1 - inv * inv * inv * inv * inv;
 }
 
 const canvas = document.getElementById('scene');
@@ -79,23 +85,47 @@ const initialPalette = PALETTES.gold;
 
 // Centralized live configuration (shared between runtime and Debug Panel)
 const DEFAULTS = {
-  // Full Cinematic Sequence: Logo -> Hold (2.7s) -> Disperse -> 3D Ring Drops from Top
+  // Full Cinematic Sequence: Logo -> Hold (2.7s) -> Disperse -> 3D Ring Drops Facing Viewer
   autoSequence: true,
   logoHoldSec: 2.7,
   logoDisperseSpeed: 0.85,
   logoDisperseProgress: 0,
   ringDropAtDisperse: 0.42,
-  ringDropDuration: 1.65,
+  ringDropDuration: 1.85,
   ringDropProgress: 0,
   ringStartY: 7.8,
   ringScale: 1.0,
-  ringAutoSpin: 0.28,
-  ringTiltX: 0.34,
-  ringBaseYaw: 0.52,
-  ringFloatAmp: 0.06,
   keepDispersedDust: true,
-  studioExposure: 1.18,
-  envIntensity: 1.45,
+
+  // 3D Ring Orientation & Own-Axis Spin:
+  // Rot X = +1.48 rad (~85 deg) turns the top rose flower (+Y) directly toward the viewer (+Z)!
+  ringRotX: 1.48,
+  ringRotY: 0.0,
+  ringRotZ: 0.0,
+  ringEntryPitchOffset: -0.38, // Slight graceful pitch lay-down as it settles
+  ringEntrySpins: 1.0,         // 1 full 360° spin around the rose's own axis while falling
+  ringRestOwnAxis: 0.0,        // Final resting rotation angle around the rose's own axis
+  ringOwnAxisSpin: 0.14,       // Gentle continuous spin around the rose's own axis after landing
+  ringFloatAmp: 0.055,
+
+  // 3D Ring Shaders (18K Gold + Diamonds + Studio Lighting)
+  goldTint: '#ffffff',
+  goldMetalness: 1.0,
+  goldRoughness: 0.14,
+  goldEnvBoost: 1.55,
+  goldClearcoat: 0.25,
+  diamondIOR: 2.417,
+  diamondTransmission: 0.95,
+  diamondRoughness: 0.0,
+  diamondThickness: 0.65,
+  diamondDispersion: 0.45,
+  diamondEnvBoost: 2.4,
+  diamondSparkleGlow: 0.08,
+  studioExposure: 1.22,
+  keyLightIntensity: 2.5,
+  rimLightIntensity: 2.2,
+  glintLightIntensity: 7.5,
+  glintSpeed: 0.65,
 
   // Logo Animation (logo.glb — 1 GPU draw call, unified V + right butterfly wing)
   logoTimeline: 0,
@@ -175,7 +205,7 @@ const parallaxRig = new THREE.Group();
 scene.add(parallaxRig);
 
 // Studio jewelry lighting & PMREM environment reflections
-const studioLighting = createJewelryStudioLighting(renderer, scene);
+const studioLighting = createJewelryStudioLighting(renderer, scene, config);
 
 const camera = new THREE.PerspectiveCamera(
   config.cameraFov,
@@ -256,11 +286,11 @@ parallaxRig.add(logoPoints);
 // 2. Real 3D Rose Gold & Diamond Ring (public/models/ring.glb)
 // =========================================================================
 let ringController = null;
-let ringSpinAccum = 0;
+let ringOwnSpinAccum = 0;
 
 function updateRingTransform(dropProgress, elapsed) {
   if (!ringController) return;
-  const { ringPivot } = ringController;
+  const { ringPivot, ringSpinNode } = ringController;
 
   if (dropProgress <= 0.001) {
     ringPivot.visible = false;
@@ -268,22 +298,31 @@ function updateRingTransform(dropProgress, elapsed) {
   }
 
   ringPivot.visible = true;
-  const eased = easeDropSettle(dropProgress);
-  const landed = clamp01((dropProgress - 0.82) / 0.18);
+  const dropEased = easeDropSettle(dropProgress);
+  const spinEased = easeOutQuint(dropProgress);
+  const landed = clamp01((dropProgress - 0.84) / 0.16);
 
-  // Smooth descent from top (ringStartY) to center (0) + subtle breathing float once landed
+  // Smooth descent from top (ringStartY) to center (0) + subtle velvet float once settled
   const floatY = Math.sin(elapsed * 1.15) * config.ringFloatAmp * landed;
-  ringPivot.position.set(0, THREE.MathUtils.lerp(config.ringStartY, 0, eased) + floatY, 0);
+  ringPivot.position.set(0, THREE.MathUtils.lerp(config.ringStartY, 0, dropEased) + floatY, 0);
 
-  // Subtle scale-in as it drops from above into focal center
-  const scaleMod = THREE.MathUtils.lerp(0.84, 1.0, Math.min(1, eased));
+  // Graceful scale-in as the ring drops into the focal plane
+  const scaleMod = THREE.MathUtils.lerp(0.84, 1.0, Math.min(1, dropEased));
   ringPivot.scale.setScalar(config.ringScale * scaleMod);
 
-  // Graceful spin during descent settling into hero 3/4 view + gentle turntable rotation
-  const entrySpin = (1 - eased) * -1.35;
-  ringPivot.rotation.x = config.ringTiltX + (1 - eased) * 0.25;
-  ringPivot.rotation.y = config.ringBaseYaw + entrySpin + ringSpinAccum;
-  ringPivot.rotation.z = Math.sin(elapsed * 0.65) * 0.035 * landed;
+  // Outer pivot presents the rose flower directly toward the viewer (+Z)
+  // with a subtle pitch lay-down as it lands softly into its resting angle
+  const entryPitch = (1 - spinEased) * config.ringEntryPitchOffset;
+  ringPivot.rotation.set(
+    config.ringRotX + entryPitch,
+    config.ringRotY,
+    config.ringRotZ + Math.sin(elapsed * 0.65) * 0.025 * landed
+  );
+
+  // Inner spin node spins strictly around the rose flower's OWN center axis (local Y)!
+  // Completes `ringEntrySpins` full turns during the drop, settling smoothly into `ringRestOwnAxis`
+  const entryTurn = (1 - spinEased) * (-Math.PI * 2 * config.ringEntrySpins);
+  ringSpinNode.rotation.set(0, config.ringRestOwnAxis + entryTurn + ringOwnSpinAccum, 0);
 }
 
 // =========================================================================
@@ -291,7 +330,7 @@ function updateRingTransform(dropProgress, elapsed) {
 //    'forming' -> 'holding' (2.7s) -> 'dispersing' -> 'ring' (drops from top)
 // =========================================================================
 const state = {
-  phase: 'forming', // 'forming' | 'holding' | 'dispersing' | 'ring'
+  phase: 'forming',
   autoSequence: config.autoSequence,
   manualOverride: false,
   logoLoaded: false,
@@ -360,10 +399,6 @@ function applyLogoTimelineToStages(t) {
 
 function updateBottomSliderFromState() {
   if (!sliderEl) return;
-  // Map full journey onto 0..1 slider:
-  //   0.00 -> 0.45 : Logo forms
-  //   0.45 -> 0.72 : Logo disperses
-  //   0.72 -> 1.00 : 3D Ring drops into center
   const combined =
     state.logoTimeline * 0.45 +
     state.disperseCurrent * 0.27 +
@@ -381,7 +416,7 @@ function replayFullSequence() {
   state.disperseTarget = 0;
   state.ringDropCurrent = 0;
   state.ringDropTarget = 0;
-  ringSpinAccum = 0;
+  ringOwnSpinAccum = 0;
 
   config.logoDisperseProgress = 0;
   config.ringDropProgress = 0;
@@ -389,15 +424,30 @@ function replayFullSequence() {
   logoUniforms.uDustDim.value = 1.0;
 
   applyLogoTimelineToStages(0);
-  updateRingTransform(0, uniformsTime());
+  updateRingTransform(0, logoUniforms.uTime.value);
   setActiveStateButton('logo');
   updateBottomSliderFromState();
   updateTelemetryBadge();
   debugPanel?.refreshAll();
 }
 
-function uniformsTime() {
-  return logoUniforms.uTime.value;
+function replayRingDropOnly() {
+  state.manualOverride = false;
+  state.autoSequence = false;
+  state.phase = 'ring';
+  state.logoTimeline = 1;
+  applyLogoTimelineToStages(1);
+  state.disperseCurrent = 1;
+  state.disperseTarget = 1;
+  logoUniforms.uDisperse.value = 1;
+  config.logoDisperseProgress = 1;
+
+  state.ringDropCurrent = 0;
+  state.ringDropTarget = 1;
+  ringOwnSpinAccum = 0;
+  config.ringDropProgress = 0;
+  setActiveStateButton('ring');
+  debugPanel?.refreshAll();
 }
 
 function jumpToStage(stage) {
@@ -420,12 +470,8 @@ function jumpToStage(stage) {
     applyLogoTimelineToStages(1);
     setActiveStateButton('disperse');
   } else if (stage === 'ring') {
-    state.phase = 'ring';
-    state.logoTimeline = 1;
-    state.disperseTarget = 1;
-    state.ringDropTarget = 1;
-    applyLogoTimelineToStages(1);
-    setActiveStateButton('ring');
+    replayRingDropOnly();
+    return;
   }
   debugPanel?.refreshAll();
 }
@@ -455,7 +501,7 @@ function scrubMasterSlider(val) {
     config.keepDispersedDust ? 0.36 : 0.0,
     ringT
   );
-  updateRingTransform(ringT, uniformsTime());
+  updateRingTransform(ringT, logoUniforms.uTime.value);
 
   if (ringT > 0.15) setActiveStateButton('ring');
   else if (dispT > 0.2) setActiveStateButton('disperse');
@@ -489,7 +535,7 @@ function setLogoManualStage(stage, val) {
     state.ringDropCurrent = v;
     state.ringDropTarget = v;
     config.ringDropProgress = Math.round(v * 1000) / 1000;
-    updateRingTransform(v, uniformsTime());
+    updateRingTransform(v, logoUniforms.uTime.value);
     updateTelemetryBadge();
   }
 }
@@ -522,7 +568,7 @@ function resetCamera() {
   controls.update();
 }
 
-// Load both GLB assets in parallel (logo.glb starts playback immediately while ring.glb loads!)
+// Load both GLB assets in parallel
 loadLogoMeshData('./models/logo.glb')
   .then((data) => {
     logoMeshData = data;
@@ -534,15 +580,14 @@ loadLogoMeshData('./models/logo.glb')
     console.error('Failed to load logo.glb:', err);
   });
 
-loadRingModel('./models/ring.glb', config.envIntensity)
+loadRingModel('./models/ring.glb', config)
   .then((ctrl) => {
     ringController = ctrl;
     ringController.ringPivot.visible = false;
     parallaxRig.add(ringController.ringPivot);
     state.ringLoaded = true;
-    // If sequence already reached ring phase before ring finished downloading, show it cleanly
     if (state.ringDropCurrent > 0.001) {
-      updateRingTransform(state.ringDropCurrent, uniformsTime());
+      updateRingTransform(state.ringDropCurrent, logoUniforms.uTime.value);
     }
     updateTelemetryBadge();
   })
@@ -566,9 +611,11 @@ const debugPanel = createDebugPanel({
     rebuildLogoParticles,
     applyPalette,
     replayFullSequence,
+    replayRingDropOnly,
     jumpToStage,
     setLogoManualStage,
-    setEnvIntensity: (v) => ringController?.setEnvIntensity(v),
+    applyRingMaterials: () => ringController?.applyMaterialSettings(config),
+    applyStudioLights: () => studioLighting.applyLightSettings(config),
     resetCamera,
   },
 });
@@ -717,7 +764,7 @@ function animate(now) {
     logoUniforms.uDisperse.value = state.disperseCurrent;
     config.logoDisperseProgress = Math.round(state.disperseCurrent * 1000) / 1000;
 
-    // Advance 3D Ring drop progress linearly (ease curve applied in updateRingTransform)
+    // Advance 3D Ring drop progress linearly (silky ease applied in updateRingTransform)
     if (state.ringDropTarget > state.ringDropCurrent) {
       state.ringDropCurrent = clamp01(
         state.ringDropCurrent + dt / Math.max(0.25, config.ringDropDuration)
@@ -738,12 +785,13 @@ function animate(now) {
     updateBottomSliderFromState();
   }
 
-  // Gentle luxury turntable spin once the 3D ring enters frame
-  if (state.ringDropCurrent > 0.1) {
-    ringSpinAccum += dt * config.ringAutoSpin * state.ringDropCurrent;
+  // Gentle post-landing spin around the rose flower's own axis
+  if (state.ringDropCurrent >= 0.92) {
+    const landedWeight = clamp01((state.ringDropCurrent - 0.92) / 0.08);
+    ringOwnSpinAccum += dt * config.ringOwnAxisSpin * landedWeight;
   }
   updateRingTransform(state.ringDropCurrent, elapsed);
-  studioLighting.update(elapsed);
+  studioLighting.update(elapsed, config.glintSpeed);
 
   // Smoothly interpolate active color palette
   const colorLerp = 1 - Math.exp(-4.5 * dt);
