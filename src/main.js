@@ -123,7 +123,7 @@ const DEFAULTS = {
   goldRoughness: 0.0,
   goldEnvBoost: 0.55,
   goldClearcoat: 0.0,
-  diamondMetalness: isMobileDevice ? 0.22 : 0.0,
+  diamondMetalness: isMobileDevice ? 1.0 : 0.0,
   diamondColorBoost: isMobileDevice ? 1.2 : 1.0,
   diamondClearcoat: 1.0,
   diamondIOR: isMobileDevice ? 2.417 : 1.44,
@@ -131,7 +131,7 @@ const DEFAULTS = {
   diamondRoughness: 0.0,
   diamondThickness: isMobileDevice ? 1.2 : 2.35,
   diamondDispersion: isMobileDevice ? 0.0 : 1.08,
-  diamondEnvBoost: isMobileDevice ? 4.2 : 5.0,
+  diamondEnvBoost: isMobileDevice ? 6.0 : 5.0,
   diamondSparkleGlow: isMobileDevice ? 0.14 : 0.0,
   transmissionResScale: isMobileDevice ? 0.3 : 0.75,
   studioExposure: 1.36,
@@ -637,12 +637,15 @@ const debugPanel = createDebugPanel({
   },
 });
 
+const isMobileViewport = () => window.matchMedia('(max-width: 768px)').matches;
+
 let debugVisible = false;
 function setDebugVisible(visible) {
-  debugVisible = visible;
-  debugContainerEl?.classList.toggle('is-hidden', !visible);
-  debugPanel.gui.show(visible);
-  debugToggleBtn?.classList.toggle('active', visible);
+  const nextVisible = isMobileViewport() ? false : visible;
+  debugVisible = nextVisible;
+  debugContainerEl?.classList.toggle('is-hidden', !nextVisible);
+  debugPanel.gui.show(nextVisible);
+  debugToggleBtn?.classList.toggle('active', nextVisible);
 }
 setDebugVisible(false);
 updateTelemetryBadge();
@@ -707,6 +710,10 @@ window.addEventListener('pointerleave', () => {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
+
+  if (isMobileViewport() && debugVisible) {
+    setDebugVisible(false);
+  }
 
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
