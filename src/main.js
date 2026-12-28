@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { loadLogoMeshData, createLogoParticleGeometry } from './geometry/logoSampler.js';
 import { createJewelryStudioLighting, loadRingModel } from './scene/ringModel.js';
-import { createDebugPanel } from './debug/debugPanel.js';
 import logoVertexShader from './shaders/logoParticles.vert.glsl?raw';
 import fragmentShader from './shaders/particles.frag.glsl?raw';
 import './style.css';
@@ -81,8 +80,6 @@ const sliderEl = document.getElementById('morph-slider');
 const stateButtons = Array.from(document.querySelectorAll('[data-state]'));
 const swatchButtons = Array.from(document.querySelectorAll('[data-palette]'));
 const replayBtn = document.getElementById('btn-replay');
-const debugToggleBtn = document.getElementById('btn-debug-toggle');
-const debugContainerEl = document.getElementById('debug-container');
 
 const initialPixelRatio = isMobileDevice
   ? Math.min(window.devicePixelRatio || 1, 1.5)
@@ -445,7 +442,6 @@ function replayFullSequence() {
   setActiveStateButton('logo');
   updateBottomSliderFromState();
   updateTelemetryBadge();
-  debugPanel?.refreshAll();
 }
 
 function replayRingDropOnly() {
@@ -464,7 +460,6 @@ function replayRingDropOnly() {
   ringIdleSpinAccum = 0;
   config.ringDropProgress = 0;
   setActiveStateButton('ring');
-  debugPanel?.refreshAll();
 }
 
 function jumpToStage(stage) {
@@ -492,7 +487,6 @@ function jumpToStage(stage) {
     replayRingDropOnly();
     return;
   }
-  debugPanel?.refreshAll();
 }
 
 function scrubMasterSlider(val) {
@@ -569,7 +563,6 @@ function applyPalette(key) {
   state.targetPalette.body.copy(pal.body);
   document.documentElement.style.setProperty('--accent', pal.dot);
   swatchButtons.forEach((b) => b.classList.toggle('active', b.dataset.palette === key));
-  debugPanel?.syncColors(key, pal);
 }
 
 function rebuildLogoParticles(count = config.logoParticleCount) {
@@ -622,37 +615,7 @@ loadRingModel('./models/ring.glb', config, isMobileDevice)
     console.error('Failed to load ring.glb:', err);
   });
 
-// Create Debug Panel (temporarily enabled on mobile too for live diamond shader tuning)
-const debugPanel = createDebugPanel({
-  container: debugContainerEl,
-  config,
-  defaults: DEFAULTS,
-  renderer,
-  logoUniforms,
-  actions: {
-    replayFullSequence,
-    replayRingDropOnly,
-    applyRingMaterials: () => ringController?.applyMaterialSettings(config),
-    applyStudioLights: () => studioLighting.applyLightSettings(config),
-  },
-});
-
-const isMobileViewport = () => window.matchMedia('(max-width: 768px)').matches;
-
-let debugVisible = false;
-function setDebugVisible(visible) {
-  const nextVisible = isMobileViewport() ? false : visible;
-  debugVisible = nextVisible;
-  debugContainerEl?.classList.toggle('is-hidden', !nextVisible);
-  debugPanel.gui.show(nextVisible);
-  debugToggleBtn?.classList.toggle('active', nextVisible);
-}
-setDebugVisible(false);
 updateTelemetryBadge();
-
-debugToggleBtn?.addEventListener('click', () => {
-  setDebugVisible(!debugVisible);
-});
 
 // Bottom HUD event bindings
 stateButtons.forEach((btn) => {
@@ -676,8 +639,6 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
     e.preventDefault();
     replayFullSequence();
-  } else if (e.code === 'KeyD' || e.code === 'KeyH') {
-    setDebugVisible(!debugVisible);
   }
 });
 
@@ -710,10 +671,6 @@ window.addEventListener('pointerleave', () => {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
-
-  if (isMobileViewport() && debugVisible) {
-    setDebugVisible(false);
-  }
 
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
