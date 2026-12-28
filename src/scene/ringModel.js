@@ -6,7 +6,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
  * Sets up a crisp luxury jewelry studio environment (PMREM RoomEnvironment +
  * warm champagne key, soft rose fill, cool diamond rim, and animated glint light).
  */
-export function createJewelryStudioLighting(renderer, scene, config) {
+export function createJewelryStudioLighting(renderer, scene, config, isMobile = false) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
@@ -15,29 +15,35 @@ export function createJewelryStudioLighting(renderer, scene, config) {
   const lightRig = new THREE.Group();
 
   // Warm champagne key light (highlights 18K gold rose petals)
-  const keyLight = new THREE.DirectionalLight('#fff2d6', config.keyLightIntensity);
+  const keyLight = new THREE.DirectionalLight(
+    '#fff2d6',
+    isMobile ? config.keyLightIntensity * 1.15 : config.keyLightIntensity
+  );
   keyLight.position.set(4.5, 6.2, 5.5);
   lightRig.add(keyLight);
-
-  // Soft warm amber fill light from left-front
-  const fillLight = new THREE.DirectionalLight('#ffd8a8', 1.15);
-  fillLight.position.set(-5.0, 2.0, 4.0);
-  lightRig.add(fillLight);
 
   // Crisp cool-white rim light to spark the diamond crown facets
   const rimLight = new THREE.DirectionalLight('#ffffff', config.rimLightIntensity);
   rimLight.position.set(-2.5, 5.0, -5.5);
   lightRig.add(rimLight);
 
-  // Subtle upward bounce light so underside never goes pitch black
-  const bounceLight = new THREE.DirectionalLight('#c98e46', 0.75);
-  bounceLight.position.set(0.0, -5.5, 2.5);
-  lightRig.add(bounceLight);
-
   // Orbiting close sparkle point light for live diamond facet fire
   const glintLight = new THREE.PointLight('#fff8e6', config.glintLightIntensity, 16, 1.6);
   glintLight.position.set(2.4, 3.2, 3.6);
   lightRig.add(glintLight);
+
+  // Extra fill & bounce lights only on desktop (mobile uses 3 lights for max fragment speed)
+  let fillLight = null;
+  let bounceLight = null;
+  if (!isMobile) {
+    fillLight = new THREE.DirectionalLight('#ffd8a8', 1.15);
+    fillLight.position.set(-5.0, 2.0, 4.0);
+    lightRig.add(fillLight);
+
+    bounceLight = new THREE.DirectionalLight('#c98e46', 0.75);
+    bounceLight.position.set(0.0, -5.5, 2.5);
+    lightRig.add(bounceLight);
+  }
 
   scene.add(lightRig);
 
@@ -49,7 +55,7 @@ export function createJewelryStudioLighting(renderer, scene, config) {
     glintLight,
     envTex,
     applyLightSettings(cfg) {
-      keyLight.intensity = cfg.keyLightIntensity;
+      keyLight.intensity = isMobile ? cfg.keyLightIntensity * 1.15 : cfg.keyLightIntensity;
       rimLight.intensity = cfg.rimLightIntensity;
       glintLight.intensity = cfg.glintLightIntensity;
     },
@@ -68,7 +74,7 @@ export function createJewelryStudioLighting(renderer, scene, config) {
  *   - ringPivot     : drop position, scale, and camera-facing orientation (X/Y/Z)
  *   - ringSpinNode  : local spin strictly around the rose flower's own center axis (local Y)
  */
-export async function loadRingModel(url = './models/ring.glb', initialConfig) {
+export async function loadRingModel(url = './models/ring.glb', initialConfig, isMobile = false) {
   const loader = new GLTFLoader();
   const gltf = await loader.loadAsync(url);
 
@@ -153,20 +159,41 @@ export async function loadRingModel(url = './models/ring.glb', initialConfig) {
     }
 
     for (const { mat, baseColor } of diamondMaterials) {
-      if ('ior' in mat) mat.ior = cfg.diamondIOR;
-      if ('transmission' in mat) mat.transmission = cfg.diamondTransmission;
-      if ('roughness' in mat) mat.roughness = cfg.diamondRoughness;
-      if ('thickness' in mat) mat.thickness = cfg.diamondThickness;
-      if ('dispersion' in mat) mat.dispersion = cfg.diamondDispersion;
-      if ('envMapIntensity' in mat) mat.envMapIntensity = cfg.diamondEnvBoost;
-      if ('clearcoat' in mat) {
-        mat.clearcoat = 1.0;
-        mat.clearcoatRoughness = 0.015;
-      }
-      if ('specularIntensity' in mat) mat.specularIntensity = 1.0;
-      if ('emissive' in mat) {
-        mat.emissive.copy(baseColor);
-        mat.emissiveIntensity = cfg.diamondSparkleGlow;
+      if (isMobile) {
+        // Mobile fast-path: disable expensive secondary transmission FBO + 3x dispersion lookup!
+        // Uses single-pass high-IOR faceted studio cubemap reflections for 60 FPS diamond sparkle.
+        if ('transmission' in mat) mat.transmission = 0.0;
+        if ('dispersion' in mat) mat.dispersion = 0.0;
+        if ('thickness' in mat) mat.thickness = 0.0;
+        if ('metalness' in mat) mat.metalness = 0.22;
+        if ('roughness' in mat) mat.roughness = 0.0;
+        if ('ior' in mat) mat.ior = 2.417;
+        if ('envMapIntensity' in mat) mat.envMapIntensity = Math.min(cfg.diamondEnvBoost, 4.2);
+        if ('clearcoat' in mat) {
+          mat.clearcoat = 1.0;
+          mat.clearcoatRoughness = 0.01;
+        }
+        if ('specularIntensity' in mat) mat.specularIntensity = 1.0;
+        if ('emissive' in mat) {
+          mat.emissive.copy(baseColor);
+          mat.emissiveIntensity = Math.max(0.14, cfg.diamondSparkleGlow);
+        }
+      } else {
+        if ('ior' in mat) mat.ior = cfg.diamondIOR;
+        if ('transmission' in mat) mat.transmission = cfg.diamondTransmission;
+        if ('roughness' in mat) mat.roughness = cfg.diamondRoughness;
+        if ('thickness' in mat) mat.thickness = cfg.diamondThickness;
+        if ('dispersion' in mat) mat.dispersion = cfg.diamondDispersion;
+        if ('envMapIntensity' in mat) mat.envMapIntensity = cfg.diamondEnvBoost;
+        if ('clearcoat' in mat) {
+          mat.clearcoat = 1.0;
+          mat.clearcoatRoughness = 0.015;
+        }
+        if ('specularIntensity' in mat) mat.specularIntensity = 1.0;
+        if ('emissive' in mat) {
+          mat.emissive.copy(baseColor);
+          mat.emissiveIntensity = cfg.diamondSparkleGlow;
+        }
       }
       mat.needsUpdate = true;
     }

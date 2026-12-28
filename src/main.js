@@ -39,12 +39,17 @@ const PALETTES = {
   },
 };
 
+const isMobileDevice =
+  window.matchMedia('(max-width: 768px)').matches ||
+  window.matchMedia('(pointer: coarse)').matches ||
+  /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
 function selectAdaptiveParticleCount() {
-  const isSmallScreen = window.innerWidth < 768;
+  if (isMobileDevice) return 14000;
   const cores = navigator.hardwareConcurrency || 4;
-  if (isSmallScreen || cores <= 4) return 25000;
+  if (cores <= 4) return 28000;
   if (cores >= 8) return 54000;
-  return 40000;
+  return 42000;
 }
 
 function clamp01(v) {
@@ -79,7 +84,9 @@ const replayBtn = document.getElementById('btn-replay');
 const debugToggleBtn = document.getElementById('btn-debug-toggle');
 const debugContainerEl = document.getElementById('debug-container');
 
-const initialPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+const initialPixelRatio = isMobileDevice
+  ? Math.min(window.devicePixelRatio || 1, 1.5)
+  : Math.min(window.devicePixelRatio || 1, 2);
 const initialParticleCount = selectAdaptiveParticleCount();
 const initialPalette = PALETTES.gold;
 
@@ -185,10 +192,10 @@ const DEFAULTS = {
 
 const config = { ...DEFAULTS };
 
-// Renderer with MSAA + ACES Filmic Tone Mapping for photorealistic 18K gold & diamonds
+// Renderer: MSAA on desktop; mobile skips MSAA & secondary transmission FBO for smooth 60 FPS
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: true,
+  antialias: !isMobileDevice,
   alpha: true,
   powerPreference: 'high-performance',
 });
@@ -197,6 +204,10 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = config.studioExposure;
+if (!isMobileDevice) {
+  // Slightly lower transmission FBO scale keeps laptops smooth with identical diamond sparkle
+  renderer.transmissionResolutionScale = 0.75;
+}
 
 const scene = new THREE.Scene();
 
@@ -205,7 +216,7 @@ const parallaxRig = new THREE.Group();
 scene.add(parallaxRig);
 
 // Studio jewelry lighting & PMREM environment reflections
-const studioLighting = createJewelryStudioLighting(renderer, scene, config);
+const studioLighting = createJewelryStudioLighting(renderer, scene, config, isMobileDevice);
 
 const camera = new THREE.PerspectiveCamera(
   config.cameraFov,
@@ -423,6 +434,7 @@ function replayFullSequence() {
   config.ringDropProgress = 0;
   logoUniforms.uDisperse.value = 0;
   logoUniforms.uDustDim.value = 1.0;
+  logoPoints.visible = true;
 
   applyLogoTimelineToStages(0);
   updateRingTransform(0, logoUniforms.uTime.value);
@@ -456,6 +468,7 @@ function jumpToStage(stage) {
   state.autoSequence = false;
 
   if (stage === 'logo') {
+    logoPoints.visible = true;
     state.phase = 'holding';
     state.logoTimeline = 1;
     state.holdElapsed = 0;
@@ -464,6 +477,7 @@ function jumpToStage(stage) {
     applyLogoTimelineToStages(1);
     setActiveStateButton('logo');
   } else if (stage === 'disperse') {
+    logoPoints.visible = true;
     state.phase = 'dispersing';
     state.logoTimeline = 1;
     state.disperseTarget = 1;
@@ -499,9 +513,10 @@ function scrubMasterSlider(val) {
   config.ringDropProgress = Math.round(ringT * 1000) / 1000;
   logoUniforms.uDustDim.value = THREE.MathUtils.lerp(
     1.0,
-    config.keepDispersedDust ? 0.36 : 0.0,
+    !isMobileDevice && config.keepDispersedDust ? 0.36 : 0.0,
     ringT
   );
+  logoPoints.visible = !(isMobileDevice && ringT > 0.85 && dispT > 0.95);
   updateRingTransform(ringT, logoUniforms.uTime.value);
 
   if (ringT > 0.15) setActiveStateButton('ring');
@@ -581,11 +596,18 @@ loadLogoMeshData('./models/logo.glb')
     console.error('Failed to load logo.glb:', err);
   });
 
-loadRingModel('./models/ring.glb', config)
+loadRingModel('./models/ring.glb', config, isMobileDevice)
   .then((ctrl) => {
     ringController = ctrl;
-    ringController.ringPivot.visible = false;
     parallaxRig.add(ringController.ringPivot);
+
+    // Pre-compile ring PBR shaders & upload textures while hidden off-screen
+    // so there is ZERO frame hitch when the ring starts dropping!
+    ringController.ringPivot.position.set(0, 999, 0);
+    ringController.ringPivot.visible = true;
+    renderer.compile(scene, camera);
+    ringController.ringPivot.visible = false;
+
     state.ringLoaded = true;
     if (state.ringDropCurrent > 0.001) {
       updateRingTransform(state.ringDropCurrent, logoUniforms.uTime.value);
@@ -775,13 +797,15 @@ function animate(now) {
     }
     config.ringDropProgress = Math.round(state.ringDropCurrent * 1000) / 1000;
 
-    // Gently dim dispersed stardust behind the gleaming 3D ring
-    const dustTargetDim = config.keepDispersedDust ? 0.36 : 0.0;
+    // Gently dim dispersed stardust behind the gleaming 3D ring.
+    // On mobile, fade background dust completely out & disable particle draw call during ring showcase!
+    const dustTargetDim = !isMobileDevice && config.keepDispersedDust ? 0.36 : 0.0;
     logoUniforms.uDustDim.value = THREE.MathUtils.lerp(
       1.0,
       dustTargetDim,
       state.ringDropCurrent
     );
+    logoPoints.visible = !(isMobileDevice && state.ringDropCurrent > 0.85 && state.disperseCurrent > 0.95);
 
     updateBottomSliderFromState();
   }
