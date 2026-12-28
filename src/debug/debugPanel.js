@@ -109,8 +109,8 @@ export function createDebugPanel({
     });
 
   fLogo
-    .add(config, 'logoArcFlyFromX', -7.0, 7.0, 0.1)
-    .name('Arc Fly From X')
+    .add(config, 'logoArcFlyFromX', -5.0, 5.0, 0.1)
+    .name('Arc Offset X')
     .onChange((v) => {
       logoUniforms.uArcFlyFromX.value = v;
     });

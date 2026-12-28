@@ -369,7 +369,7 @@ export function createLogoParticleGeometry(
     randomAttr[i3 + 2] = rng();
   }
 
-  // --- 2. Top Arc (Grouped Left-to-Right magic sand ribbon) ---
+  // --- 2. Top Arc (Flows simultaneously with the two left sticks from the SAME upper-left stream!) ---
   for (let k = 0; k < nArc; k++, idx++) {
     const pt = sampleSoftSurfacePoint(groups.arc, rng, 0.028);
     const i3 = idx * 3;
@@ -379,14 +379,17 @@ export function createLogoParticleGeometry(
     positions[i3 + 1] = pt.y;
     positions[i3 + 2] = pt.z;
 
-    // Narrow trailing stream right behind the left-to-right sweep head
+    // Identical upper-left diagonal sand-ribbon vector as the two left sticks
+    // so the sticks + arc form one cohesive letter V together
     const tubeAng = rng() * Math.PI * 2;
-    const tubeR = Math.pow(rng(), 0.8) * 0.16;
-    scatter[i3] = -0.65 + Math.cos(tubeAng) * tubeR;
-    scatter[i3 + 1] = 0.12 + Math.sin(tubeAng) * tubeR;
-    scatter[i3 + 2] = (rng() + rng() - 1) * 0.18;
+    const tubeR = Math.pow(rng(), 0.75) * 0.22;
+    const streamTrail = 0.6 + rng() * 0.9;
+    scatter[i3] = -1.35 * streamTrail + Math.cos(tubeAng) * tubeR;
+    scatter[i3 + 1] = 1.55 * streamTrail + Math.sin(tubeAng) * tubeR;
+    scatter[i3 + 2] = (rng() + rng() - 1) * 0.26;
 
-    const uArc = Math.min(1, Math.max(0, (pt.x - arcMinX) / arcSpanX + (rng() - 0.5) * 0.035));
+    // Smooth left -> right progression synced with the top of the left sticks
+    const uArc = Math.min(1, Math.max(0, (pt.x - arcMinX) / arcSpanX * 0.82 + rng() * 0.18));
     const sparkle = sampleSparkle();
 
     partAttr[i4] = 2.0;

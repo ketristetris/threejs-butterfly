@@ -195,37 +195,32 @@ void main() {
     sizeMod = mix(0.45, 1.0, ease) + flightPeak * 0.16;
     energy = flightPeak;
   } else {
-    // --- STAGE 3: Top Arc pouring in gracefully from the LEFT side (never from center!) ---
-    float feather = max(0.02, uArcFeather);
-    float sweep = mix(-feather, 1.0 + feather, uArcProgress);
-    float arcReveal = 1.0 - smoothstep(sweep - feather, sweep + feather, revealParam);
-    float ease = arcReveal * arcReveal * arcReveal * (arcReveal * (arcReveal * 6.0 - 15.0) + 10.0);
+    // --- STAGE 1b: Top Arc (part of the letter V) flowing simultaneously from the same upper-left side ---
+    float stagger = 0.54;
+    float localA = clamp((uArcProgress - revealParam * stagger) / (1.0 - stagger), 0.0, 1.0);
+    float ease = localA * localA * localA * (localA * (localA * 6.0 - 15.0) + 10.0);
     settled = ease;
 
     float inFlight = 1.0 - ease;
-    float leadGlow = sin(ease * PI);
+    float flightPeak = sin(ease * PI);
 
-    // Every grain of the arc launches off to the LEFT (uArcFlyFromX) and sweeps smoothly Left -> Right
-    vec3 arcOrigin = vec3(
-      uArcFlyFromX * uLogoScale,
-      (1.38 + (position.y - 1.42) * 0.35) * uLogoScale,
-      (targetPos.z + 0.45 * uLogoScale)
-    ) + vec3(aScatter.x * 0.4, aScatter.y * 0.75, aScatter.z * 0.75) * uLogoScale;
+    // Same cohesive upper-left diagonal ribbon trajectory as the two left sticks (+ optional X offset)
+    vec3 streamOffset = aScatter * uSticksScatter * uLogoScale * inFlight;
+    streamOffset.x += uArcFlyFromX * uLogoScale * inFlight + sin(inFlight * PI) * 0.42 * uLogoScale;
+    streamOffset.z += sin(inFlight * PI) * 0.32 * uLogoScale;
 
-    pos = mix(arcOrigin, targetPos, ease);
-    // Gentle upward arch as the golden sand ribbon sweeps left -> right
-    pos.y += leadGlow * 0.34 * uLogoScale;
-    pos.z += leadGlow * 0.28 * uLogoScale;
+    pos = targetPos + streamOffset;
 
     vec3 streamFlow = noiseFlow3D(pos * uNoiseScale + vec3(nTime, -nTime * 0.6, nTime * 0.35));
     vec3 grainNoise = noiseFlow3D(targetPos * (uNoiseScale * 2.4) + vec3(nTime * 0.8));
 
-    pos += streamFlow * (uNoiseStrength * 0.48) * (inFlight * 0.6 + leadGlow * 0.48);
-    pos += (streamFlow * 0.7 + grainNoise * 0.45) * (uIdleDrift * 4.0) * inFlight * uLogoScale;
+    pos += streamFlow * (uNoiseStrength * 0.55) * (inFlight * 0.65 + flightPeak * 0.45);
+    pos += (streamFlow * 0.7 + grainNoise * 0.45) * (uIdleDrift * 4.2) * inFlight * uLogoScale;
 
-    alpha = smoothstep(0.0, 0.18, arcReveal) * mix(0.42, 0.92, ease);
-    sizeMod = mix(0.44, 1.05, ease) + leadGlow * 0.28;
-    energy = leadGlow;
+    float appear = smoothstep(0.0, 0.22, localA);
+    alpha = appear * mix(0.38, 0.92, ease);
+    sizeMod = uSticksSizeMult * mix(0.38, 1.0, ease);
+    energy = flightPeak;
   }
 
   // Whisper-subtle living shimmer noise once settled in place (barely perceptible, dreamy sparkle motion)

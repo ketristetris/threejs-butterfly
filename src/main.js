@@ -88,7 +88,7 @@ const DEFAULTS = {
   logoFlyFromZ: 0.85,
   logoArcProgress: 0,
   logoArcFeather: 0.22,
-  logoArcFlyFromX: 4.4,
+  logoArcFlyFromX: 0.0,
   logoArcDensity: 1.0,
   logoNoiseStrength: 0.15,
   logoNoiseScale: 0.72,
@@ -351,19 +351,19 @@ function getLogoTimingProfile() {
   const d2 = 2.7 / Math.max(0.2, config.logoRightSpeed);
   const d3 = 2.6 / Math.max(0.2, config.logoArcSpeed);
   const t1 = config.logoStageDelay;
-  const t2 = config.logoStageDelay * 2;
-  const total = Math.max(d1, t1 + d2, t2 + d3);
-  return { d1, d2, d3, t1, t2, total };
+  // Letter V (left sticks + top arc) starts together at t = 0; butterfly wing launches after Stage Delay
+  const total = Math.max(d1, d3, t1 + d2);
+  return { d1, d2, d3, t1, total };
 }
 
 function applyLogoTimelineToStages(t) {
   const round3 = (v) => Math.round(clamp01(v) * 1000) / 1000;
-  const { d1, d2, d3, t1, t2, total } = getLogoTimingProfile();
+  const { d1, d2, d3, t1, total } = getLogoTimingProfile();
   const elapsed = clamp01(t) * total;
 
   const sticks = round3(elapsed / d1);
+  const arc = round3(elapsed / d3);
   const right = round3((elapsed - t1) / d2);
-  const arc = round3((elapsed - t2) / d3);
 
   config.logoTimeline = round3(t);
   config.logoSticksProgress = sticks;
