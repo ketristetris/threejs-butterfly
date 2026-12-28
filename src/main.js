@@ -91,21 +91,22 @@ const DEFAULTS = {
   logoDisperseSpeed: 0.85,
   logoDisperseProgress: 0,
   ringDropAtDisperse: 0.42,
-  ringDropDuration: 1.85,
+  ringDropDuration: 4.0,
   ringDropProgress: 0,
   ringStartY: 7.8,
   ringScale: 1.0,
   keepDispersedDust: true,
 
-  // 3D Ring Orientation & Spin (default: vertical Y axis — fast on drop, very slow once settled)
-  ringSpinAxis: 'Y',           // 'Y' | 'X' | 'Z' | 'Flower'
+  // 3D Ring Orientation & Spin (pure Z axis — tuned dreamy 4s drop & gentle spin)
+  // ringRestOwnAxis = 1.57 (90 deg) rotates the ring shank from vertical to horizontal!
+  ringSpinAxis: 'Z',           // 'Z' | 'X' | 'Y' | 'Flower'
   ringRotX: 1.48,
   ringRotY: 0.0,
   ringRotZ: 0.0,
-  ringEntrySpins: 2.0,         // Fast 2 full rotations during drop
-  ringIdleSpin: 0.12,          // Very slow continuous rotation once landed
-  ringRestOwnAxis: 0.0,        // Optional static own-axis angle
-  ringFloatAmp: 0.055,
+  ringEntrySpins: 0.9,
+  ringIdleSpin: 0.28,
+  ringRestOwnAxis: 1.57,
+  ringFloatAmp: 0.035,
 
   // 3D Ring Shaders (exact user-tuned 18K Gold + Rainbow Diamond + Studio Lighting)
   goldTint: '#e0c01f',
