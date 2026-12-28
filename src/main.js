@@ -321,9 +321,12 @@ const dragState = {
   lastY: 0,
   velX: 0,
   velY: 0,
+  releaseElapsed: 0,
+  hasUserRotated: false,
 };
 const WORLD_X = new THREE.Vector3(1, 0, 0);
 const WORLD_Y = new THREE.Vector3(0, 1, 0);
+const IDENTITY_QUAT = new THREE.Quaternion();
 const qStepX = new THREE.Quaternion();
 const qStepY = new THREE.Quaternion();
 
@@ -332,6 +335,8 @@ function resetRingUserRotation() {
   dragState.pointerId = null;
   dragState.velX = 0;
   dragState.velY = 0;
+  dragState.releaseElapsed = 0;
+  dragState.hasUserRotated = false;
   if (ringController) {
     ringController.ringDragGroup.quaternion.identity();
   }
@@ -723,6 +728,8 @@ canvas.addEventListener('pointerdown', (e) => {
   dragState.lastY = e.clientY;
   dragState.velX = 0;
   dragState.velY = 0;
+  dragState.releaseElapsed = 0;
+  dragState.hasUserRotated = true;
   canvas.classList.add('is-dragging-ring');
   try {
     canvas.setPointerCapture(e.pointerId);
@@ -750,6 +757,7 @@ function endRingDrag(e) {
   if (!dragState.active || (e && e.pointerId !== dragState.pointerId)) return;
   dragState.active = false;
   dragState.pointerId = null;
+  dragState.releaseElapsed = 0;
   canvas.classList.remove('is-dragging-ring');
 }
 
@@ -857,11 +865,54 @@ function animate(now) {
     updateBottomSliderFromState();
   }
 
-  // Smoothly blend into very slow continuous spin as the ring finishes settling
+  // Apply smooth world-axis drag rotation + inertia, then smoothly slerp back to original horizontal pose!
+  let idleSpinResumeWeight = 1.0;
+  if (ringController && state.ringDropCurrent > 0.25) {
+    const q = ringController.ringDragGroup.quaternion;
+
+    if (dragState.active) {
+      idleSpinResumeWeight = 0.0;
+      if (Math.abs(dragState.velY) > 0.00005 || Math.abs(dragState.velX) > 0.00005) {
+        qStepY.setFromAxisAngle(WORLD_Y, dragState.velY);
+        qStepX.setFromAxisAngle(WORLD_X, dragState.velX);
+        q.premultiply(qStepY).premultiply(qStepX).normalize();
+        dragState.velX *= 0.25;
+        dragState.velY *= 0.25;
+      }
+    } else if (dragState.hasUserRotated) {
+      dragState.releaseElapsed += dt;
+
+      // Brief velvet inertia coast before smoothly returning to horizontal
+      if (Math.abs(dragState.velY) > 0.00005 || Math.abs(dragState.velX) > 0.00005) {
+        qStepY.setFromAxisAngle(WORLD_Y, dragState.velY);
+        qStepX.setFromAxisAngle(WORLD_X, dragState.velX);
+        q.premultiply(qStepY).premultiply(qStepX).normalize();
+        const decay = Math.exp(-5.8 * dt);
+        dragState.velX *= decay;
+        dragState.velY *= decay;
+      }
+
+      const angleOff = 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+      if (dragState.releaseElapsed > 0.55) {
+        // Smooth geodesic slerp back to exact original horizontal orientation
+        const returnLerp = 1 - Math.exp(-3.4 * dt);
+        q.slerp(IDENTITY_QUAT, returnLerp);
+        if (angleOff < 0.004) {
+          q.identity();
+          dragState.hasUserRotated = false;
+        }
+      }
+
+      // Smoothly ramp slow Z-axis spin back in as the ring settles horizontal again
+      idleSpinResumeWeight = clamp01(1 - angleOff / 0.45);
+    }
+  }
+
+  // Smoothly blend into very slow continuous spin as the ring finishes settling (pauses during user drag)
   if (state.ringDropCurrent > 0.78) {
     const settleWeight = clamp01((state.ringDropCurrent - 0.78) / 0.22);
     const smoothWeight = settleWeight * settleWeight * (3 - 2 * settleWeight);
-    ringIdleSpinAccum += dt * config.ringIdleSpin * smoothWeight;
+    ringIdleSpinAccum += dt * config.ringIdleSpin * smoothWeight * idleSpinResumeWeight;
   }
   updateRingTransform(state.ringDropCurrent, elapsed);
   studioLighting.update(elapsed, config.glintSpeed);
@@ -887,29 +938,6 @@ function animate(now) {
       hitLocal.copy(hitWorld);
       logoPoints.worldToLocal(hitLocal);
       logoUniforms.uMouse3D.value.lerp(hitLocal, 1 - Math.exp(-16.0 * dt));
-    }
-  }
-
-  // Apply smooth world-axis drag rotation + silky inertia ONLY to the 3D Ring itself
-  if (ringController && state.ringDropCurrent > 0.25) {
-    if (Math.abs(dragState.velY) > 0.00005 || Math.abs(dragState.velX) > 0.00005) {
-      qStepY.setFromAxisAngle(WORLD_Y, dragState.velY);
-      qStepX.setFromAxisAngle(WORLD_X, dragState.velX);
-      ringController.ringDragGroup.quaternion
-        .premultiply(qStepY)
-        .premultiply(qStepX)
-        .normalize();
-
-      if (dragState.active) {
-        // Consume immediate drag delta so stopping pointer stops spinning cleanly
-        dragState.velX *= 0.25;
-        dragState.velY *= 0.25;
-      } else {
-        // Smooth velvet inertia coast after releasing mouse/finger
-        const decay = Math.exp(-5.2 * dt);
-        dragState.velX *= decay;
-        dragState.velY *= decay;
-      }
     }
   }
 
