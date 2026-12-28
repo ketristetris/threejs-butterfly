@@ -71,10 +71,10 @@ const initialPalette = PALETTES.gold;
 const DEFAULTS = {
   sceneMode: 'logo', // 'logo' (logo.glb 3-stage sequence) | 'butterfly' (Butterfly -> Ring)
 
-  // Logo Animation (logo.glb — 1 draw call, grouped magic-sand stream + flight-only drift)
+  // Logo Animation (logo.glb — 1 draw call, grouped magic-sand stream + flight drift + subtle settled noise)
   logoAutoPlay: true,
   logoTimeline: 0,
-  logoSpeed: 0.62,
+  logoSpeed: 0.78,
   logoSticksProgress: 0,
   logoSticksScatter: 1.05,
   logoSticksSize: 0.95,
@@ -83,11 +83,13 @@ const DEFAULTS = {
   logoFlyFromY: 0.45,
   logoFlyFromZ: 0.85,
   logoArcProgress: 0,
-  logoArcFeather: 0.18,
+  logoArcFeather: 0.22,
+  logoArcFlyFromX: -4.2,
   logoNoiseStrength: 0.42,
   logoNoiseScale: 0.72,
   logoNoiseSpeed: 0.14,
   logoIdleDrift: 0.17,
+  logoSettleNoise: 0.022,
   logoSparkleIntensity: 1.1,
   logoScale: 1.0,
   logoParticleCount: initialParticleCount,
@@ -257,12 +259,14 @@ const logoUniforms = {
   },
   uArcProgress: { value: 0 },
   uArcFeather: { value: config.logoArcFeather },
+  uArcFlyFromX: { value: config.logoArcFlyFromX },
   uLogoScale: { value: config.logoScale },
 
   uNoiseScale: { value: config.logoNoiseScale },
   uNoiseStrength: { value: config.logoNoiseStrength },
   uNoiseSpeed: { value: config.logoNoiseSpeed },
   uIdleDrift: { value: config.logoIdleDrift },
+  uSettleNoise: { value: config.logoSettleNoise },
   uSparkleIntensity: { value: config.logoSparkleIntensity },
 
   uMouse3D: { value: new THREE.Vector3(999, 999, 999) },
@@ -339,12 +343,13 @@ function setActiveStateButton(name) {
 
 function applyLogoTimelineToStages(t) {
   const round3 = (v) => Math.round(clamp01(v) * 1000) / 1000;
-  // Stage 1 (0.00 -> 0.40): Two leftmost sticks form organically from tiny chaotic particles
-  const sticks = round3(t / 0.40);
-  // Stage 2 (0.32 -> 0.72): Right butterfly part of logo.glb flies in from the side through 3D noise
-  const right = round3((t - 0.32) / 0.40);
-  // Stage 3 (0.66 -> 1.00): Top arc manifests strictly left -> right
-  const arc = round3((t - 0.66) / 0.34);
+  // Tighter overlapping stages (~0.8–1.2s overlap before previous stage finishes):
+  // Stage 1 (0.00 -> 0.44): Two leftmost sticks stream in as golden sand
+  const sticks = round3(t / 0.44);
+  // Stage 2 (0.26 -> 0.72): Right butterfly part swoops in from the side while sticks finish
+  const right = round3((t - 0.26) / 0.46);
+  // Stage 3 (0.54 -> 1.00): Top arc streams in from the left side while butterfly settles
+  const arc = round3((t - 0.54) / 0.46);
 
   config.logoTimeline = round3(t);
   config.logoSticksProgress = sticks;

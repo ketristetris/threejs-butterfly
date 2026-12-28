@@ -17,13 +17,15 @@ uniform float uRightProgress;     // Stage 2: right butterfly part of logo.glb g
 uniform vec3 uButterflyFlyOffset; // Launch offset from which the logo's butterfly stream flies in
 uniform float uArcProgress;       // Stage 3: top arc reveals strictly left -> right
 uniform float uArcFeather;        // Softness width of left-to-right arc wave
+uniform float uArcFlyFromX;       // Horizontal launch side for arc sand stream (negative = left side)
 uniform float uLogoScale;
 
-// Coherent 3D Simplex Noise & Idle Dust Drift (applied ONLY while particles are flying in!)
+// Coherent 3D Simplex Noise, Flight Dust Drift & Subtle Settled Micro-Noise
 uniform float uNoiseScale;
 uniform float uNoiseStrength;
 uniform float uNoiseSpeed;
 uniform float uIdleDrift;
+uniform float uSettleNoise;
 uniform float uSparkleIntensity;
 
 // Interactive 3D pointer
@@ -131,32 +133,29 @@ void main() {
   float alpha = 0.0;
   float energy = 0.0;
   float sizeMod = 1.0;
-  float inFlight = 0.0; // 1.0 while flying/forming, strictly 0.0 once landed inside the logo
+  float settled = 0.0; // 0 = flying/forming, 1 = landed inside the logo
 
   float nTime = uTime * uNoiseSpeed;
 
   if (partId < 0.5) {
     // --- STAGE 1: Two Leftmost Sticks flowing in as a cohesive magic-sand ribbon ---
-    float stagger = 0.56;
+    float stagger = 0.54;
     float localP = clamp((uSticksProgress - revealParam * stagger) / (1.0 - stagger), 0.0, 1.0);
     float ease = localP * localP * localP * (localP * (localP * 6.0 - 15.0) + 10.0);
-    inFlight = 1.0 - ease;
+    settled = ease;
+
+    float inFlight = 1.0 - ease;
     float flightPeak = sin(ease * PI);
 
-    // Cohesive ribbon spine curving smoothly into the two left strokes
     vec3 streamOffset = aScatter * uSticksScatter * uLogoScale * inFlight;
-    // Gentle S-curve along the stream so grains flow together like poured golden sand
     streamOffset.x += sin(inFlight * PI) * 0.42 * uLogoScale;
     streamOffset.z += sin(inFlight * PI) * 0.32 * uLogoScale;
 
     pos = targetPos + streamOffset;
 
-    // Sample coherent 3D noise at the stream position (so nearby grains move together as a stream!)
     vec3 streamFlow = noiseFlow3D(pos * uNoiseScale + vec3(nTime, -nTime * 0.6, nTime * 0.35));
-    // Micro-grain shimmer noise only when in flight (idleDustDrift peaks during flight, 0 once landed!)
     vec3 grainNoise = noiseFlow3D(targetPos * (uNoiseScale * 2.4) + vec3(nTime * 0.8));
 
-    // Coherent ribbon meander + Idle Dust Drift strictly weighted by inFlight (0.0 once settled!)
     pos += streamFlow * (uNoiseStrength * 0.55) * (inFlight * 0.65 + flightPeak * 0.45);
     pos += (streamFlow * 0.7 + grainNoise * 0.45) * (uIdleDrift * 4.2) * inFlight * uLogoScale;
 
@@ -166,27 +165,25 @@ void main() {
     energy = flightPeak;
   } else if (partId < 1.5) {
     // --- STAGE 2: Right Butterfly Part pouring in from the right side as a grouped stream ---
-    float stagger = 0.48;
+    float stagger = 0.46;
     float localR = clamp((uRightProgress - revealParam * stagger) / (1.0 - stagger), 0.0, 1.0);
     float ease = localR * localR * localR * (localR * (localR * 6.0 - 15.0) + 10.0);
-    inFlight = 1.0 - ease;
+    settled = ease;
+
+    float inFlight = 1.0 - ease;
     float flightPeak = sin(ease * PI);
 
-    // Grouped ribbon trajectory swooping in gracefully from the right side
     vec3 flyOffset = uButterflyFlyOffset * inFlight * uLogoScale;
     flyOffset.y += sin(inFlight * PI) * 0.55 * uLogoScale;
     flyOffset.z += sin(inFlight * PI) * 0.55 * uLogoScale;
 
-    // Pull particles into the tight ribbon tube while flying, expanding smoothly into the butterfly wing on arrival
     vec3 ribbonShape = aScatter * inFlight * uLogoScale;
 
-    // Delicate wing-wave ONLY while flying in (strictly 0 once landed!)
     float wingSpan = max(0.0, position.x + 0.3);
     flyOffset.z += sin(uTime * 2.1 - wingSpan * 1.3) * 0.14 * wingSpan * flightPeak;
 
     pos = targetPos + flyOffset + ribbonShape;
 
-    // Coherent ribbon noise + Idle Dust Drift ONLY during flight (strictly 0 once landed!)
     vec3 streamFlow = noiseFlow3D(pos * uNoiseScale + vec3(nTime, -nTime * 0.6, nTime * 0.35));
     vec3 grainNoise = noiseFlow3D(targetPos * (uNoiseScale * 2.4) + vec3(nTime * 0.8));
 
@@ -198,30 +195,44 @@ void main() {
     sizeMod = mix(0.45, 1.0, ease) + flightPeak * 0.16;
     energy = flightPeak;
   } else {
-    // --- STAGE 3: Top Arc pouring strictly Left -> Right as a grouped golden sand ribbon ---
+    // --- STAGE 3: Top Arc pouring in gracefully from the LEFT side (never from center!) ---
     float feather = max(0.02, uArcFeather);
     float sweep = mix(-feather, 1.0 + feather, uArcProgress);
     float arcReveal = 1.0 - smoothstep(sweep - feather, sweep + feather, revealParam);
-    float ease = arcReveal * arcReveal * (3.0 - 2.0 * arcReveal);
-    inFlight = 1.0 - ease;
+    float ease = arcReveal * arcReveal * arcReveal * (arcReveal * (arcReveal * 6.0 - 15.0) + 10.0);
+    settled = ease;
+
+    float inFlight = 1.0 - ease;
     float leadGlow = sin(ease * PI);
 
-    vec3 ribbonTrail = aScatter * inFlight * uLogoScale;
-    pos = targetPos + ribbonTrail;
+    // Every grain of the arc launches off to the LEFT (uArcFlyFromX) and sweeps smoothly Left -> Right
+    vec3 arcOrigin = vec3(
+      uArcFlyFromX * uLogoScale,
+      (1.38 + (position.y - 1.42) * 0.35) * uLogoScale,
+      (targetPos.z + 0.45 * uLogoScale)
+    ) + vec3(aScatter.x * 0.4, aScatter.y * 0.75, aScatter.z * 0.75) * uLogoScale;
 
-    // Coherent noise + Idle Dust Drift ONLY at the active flying/revealing front (0 once settled!)
+    pos = mix(arcOrigin, targetPos, ease);
+    // Gentle upward arch as the golden sand ribbon sweeps left -> right
+    pos.y += leadGlow * 0.34 * uLogoScale;
+    pos.z += leadGlow * 0.28 * uLogoScale;
+
     vec3 streamFlow = noiseFlow3D(pos * uNoiseScale + vec3(nTime, -nTime * 0.6, nTime * 0.35));
     vec3 grainNoise = noiseFlow3D(targetPos * (uNoiseScale * 2.4) + vec3(nTime * 0.8));
 
-    pos += streamFlow * (uNoiseStrength * 0.45) * (inFlight * 0.6 + leadGlow * 0.45);
-    pos += (streamFlow * 0.7 + grainNoise * 0.45) * (uIdleDrift * 3.8) * inFlight * uLogoScale;
+    pos += streamFlow * (uNoiseStrength * 0.48) * (inFlight * 0.6 + leadGlow * 0.48);
+    pos += (streamFlow * 0.7 + grainNoise * 0.45) * (uIdleDrift * 4.0) * inFlight * uLogoScale;
 
-    alpha = ease * 0.92;
-    sizeMod = mix(0.42, 1.05, ease) + leadGlow * 0.32;
+    alpha = smoothstep(0.0, 0.18, arcReveal) * mix(0.42, 0.92, ease);
+    sizeMod = mix(0.44, 1.05, ease) + leadGlow * 0.28;
     energy = leadGlow;
   }
 
-  // Once inFlight == 0.0 (particle has landed inside the logo), pos == targetPos exactly!
+  // Whisper-subtle living shimmer noise once settled in place (barely perceptible, dreamy sparkle motion)
+  if (uSettleNoise > 0.0001 && settled > 0.01) {
+    vec3 calmFlow = noiseFlow3D(targetPos * (uNoiseScale * 1.25) + vec3(uTime * 0.22, -uTime * 0.16, uTime * 0.12));
+    pos += calmFlow * uSettleNoise * settled * uLogoScale;
+  }
 
   // Interactive 3D Cursor Repulsion
   if (uMouseActive > 0.001 && uMouseStrength > 0.001 && alpha > 0.01) {

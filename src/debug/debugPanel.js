@@ -104,6 +104,13 @@ export function createDebugPanel({
       logoUniforms.uArcFeather.value = v;
     });
 
+  fLogo
+    .add(config, 'logoArcFlyFromX', -7.0, 7.0, 0.1)
+    .name('Arc Fly From X')
+    .onChange((v) => {
+      logoUniforms.uArcFlyFromX.value = v;
+    });
+
   // Noise & Chaos controls
   fLogo
     .add(config, 'logoNoiseStrength', 0.0, 3.5, 0.05)
@@ -131,6 +138,13 @@ export function createDebugPanel({
     .name('Idle Dust Drift')
     .onChange((v) => {
       logoUniforms.uIdleDrift.value = v;
+    });
+
+  fLogo
+    .add(config, 'logoSettleNoise', 0.0, 0.12, 0.002)
+    .name('Settle Micro-Noise')
+    .onChange((v) => {
+      logoUniforms.uSettleNoise.value = v;
     });
 
   fLogo
@@ -533,10 +547,12 @@ export function createDebugPanel({
         config.logoFlyFromZ
       );
       logoUniforms.uArcFeather.value = config.logoArcFeather;
+      logoUniforms.uArcFlyFromX.value = config.logoArcFlyFromX;
       logoUniforms.uNoiseStrength.value = config.logoNoiseStrength;
       logoUniforms.uNoiseScale.value = config.logoNoiseScale;
       logoUniforms.uNoiseSpeed.value = config.logoNoiseSpeed;
       logoUniforms.uIdleDrift.value = config.logoIdleDrift;
+      logoUniforms.uSettleNoise.value = config.logoSettleNoise;
       logoUniforms.uSparkleIntensity.value = config.logoSparkleIntensity;
       logoUniforms.uLogoScale.value = config.logoScale;
       logoUniforms.uMouseRadius.value = config.cursorRadius;
