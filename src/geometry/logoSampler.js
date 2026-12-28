@@ -54,7 +54,6 @@ export async function loadLogoMeshData(url = './models/logo.glb') {
     }
   });
 
-  // Compute raw bounding box to center and scale uniformly
   let minX = Infinity, maxX = -Infinity;
   let minY = Infinity, maxY = -Infinity;
   let minZ = Infinity, maxZ = -Infinity;
@@ -74,17 +73,12 @@ export async function loadLogoMeshData(url = './models/logo.glb') {
   const targetWidth = 5.2;
   const scale = targetWidth / widthZ;
 
-  // Front view of logo.glb is from +X looking toward -X:
-  //   screenX = -(z - centerZ) * scale   (+Z on left, -Z on right)
-  //   screenY =  (y - centerY) * scale
-  //   screenZ =  (x - centerX) * scale
   const verts = rawVerts.map(([x, y, z]) => [
     -(z - centerZ) * scale,
     (y - centerY) * scale,
     (x - centerX) * scale,
   ]);
 
-  // Union-Find on welded spatial vertex keys to split connected 3D islands
   const keyMap = new Map();
   const vKeys = verts.map((v) => {
     const k = `${Math.round(v[0] * 1000)},${Math.round(v[1] * 1000)},${Math.round(v[2] * 1000)}`;
@@ -176,8 +170,6 @@ export async function loadLogoMeshData(url = './models/logo.glb') {
     arc: computeGroupBounds(parts.arc),
   };
 
-  // Pure area-weighted triangle surface sampling (NO sharp edge extraction,
-  // so no hard wireframe/bevel lines appear — only soft glittering stardust!)
   const buildSurfaceSamplerData = (group) => {
     const triangles = [];
     const triCdf = [];
@@ -234,10 +226,6 @@ function binarySearchCdf(cdf, u) {
   return lo;
 }
 
-/**
- * Samples uniformly across the surface with delicate soft volumetric jitter
- * so hard bevels and mesh seams dissolve completely into silky sparkling dust.
- */
 function sampleSoftSurfacePoint(groupData, rng, softJitter = 0.032) {
   const ti = binarySearchCdf(groupData.triCdf, rng());
   const tri = groupData.triangles[ti];
@@ -247,7 +235,6 @@ function sampleSoftSurfacePoint(groupData, rng, softJitter = 0.032) {
   const wB = r1 * (1 - r2);
   const wC = r1 * r2;
 
-  // Soft Gaussian-like jitter (average of two uniforms) keeps silhouette lush without harsh edges
   const jx = (rng() + rng() - 1) * softJitter;
   const jy = (rng() + rng() - 1) * softJitter;
   const jz = (rng() + rng() - 1) * softJitter * 1.3;
@@ -260,11 +247,11 @@ function sampleSoftSurfacePoint(groupData, rng, softJitter = 0.032) {
 }
 
 /**
- * Builds an optimized GPU BufferGeometry for the logo.glb soft-sparkle reveal:
+ * Builds an optimized GPU BufferGeometry for the logo.glb magic-sand stream reveal:
  *  - position (vec3): Softly jittered 3D logo point (no hard edges)
- *  - aScatter (vec3): Chaotic starting offset / drift direction
+ *  - aScatter (vec3): Tight grouped ribbon-stream offset (NOT a spherical ball!)
  *  - aPart    (vec4): [partId (0=leftSticks, 1=rightButterfly, 2=arc), revealParam (0..1), sparkleWeight, sizeScale]
- *  - aRandom  (vec3): Per-particle random seeds for noise, twinkle, and delay
+ *  - aRandom  (vec3): Per-particle random seeds for noise, twinkle, and micro-variation
  */
 export function createLogoParticleGeometry(logoData, particleCount = 54000) {
   const rng = createRng(99173);
@@ -275,7 +262,6 @@ export function createLogoParticleGeometry(logoData, particleCount = 54000) {
   const partAttr = new Float32Array(particleCount * 4);
   const randomAttr = new Float32Array(particleCount * 3);
 
-  // Lush particle density across all 3 parts of the logo
   const nLeft = Math.floor(particleCount * 0.28);
   const nArc = Math.floor(particleCount * 0.14);
   const nRight = particleCount - nLeft - nArc;
@@ -287,20 +273,20 @@ export function createLogoParticleGeometry(logoData, particleCount = 54000) {
 
   const rightMinX = bounds.rightPart.min[0];
   const rightSpanX = bounds.rightPart.max[0] - rightMinX || 1;
+  const rightMinY = bounds.rightPart.min[1];
+  const rightSpanY = bounds.rightPart.max[1] - rightMinY || 1;
 
   const arcMinX = bounds.arc.min[0];
   const arcSpanX = bounds.arc.max[0] - arcMinX || 1;
 
   let idx = 0;
 
-  // Helper for organic sparkle distribution ("красивые блестючки")
   const sampleSparkle = () => {
     const r = rng();
-    // Mostly velvety dust with ~18% bright glittering diamond-gold sparkles
     return r > 0.82 ? 0.65 + rng() * 0.35 : Math.pow(r, 2.2) * 0.45;
   };
 
-  // --- 0. Two Leftmost Sticks ---
+  // --- 0. Two Leftmost Sticks (poured as a grouped ribbon stream from upper-left) ---
   for (let k = 0; k < nLeft; k++, idx++) {
     const pt = sampleSoftSurfacePoint(groups.leftSticks, rng, 0.032);
     const i3 = idx * 3;
@@ -310,18 +296,19 @@ export function createLogoParticleGeometry(logoData, particleCount = 54000) {
     positions[i3 + 1] = pt.y;
     positions[i3 + 2] = pt.z;
 
-    // Wide organic 3D chaotic cloud around the left sticks
-    const theta = rng() * Math.PI * 2;
-    const phi = Math.acos(2 * rng() - 1);
-    const rad = 0.6 + Math.pow(rng(), 0.65) * 2.9;
-    scatter[i3] = Math.sin(phi) * Math.cos(theta) * rad - 0.6;
-    scatter[i3 + 1] = Math.cos(phi) * rad * 0.95;
-    scatter[i3 + 2] = Math.sin(phi) * Math.sin(theta) * rad;
+    // Tight cross-section around a narrow sand stream (NOT a wide sphere!)
+    // Flows down-right along the diagonal stroke direction from (-2.4, +1.8)
+    const tubeAng = rng() * Math.PI * 2;
+    const tubeR = Math.pow(rng(), 0.75) * 0.24;
+    const streamTrail = 0.6 + rng() * 0.9; // Elongated along stream direction
+    scatter[i3] = -1.35 * streamTrail + Math.cos(tubeAng) * tubeR;
+    scatter[i3 + 1] = 1.55 * streamTrail + Math.sin(tubeAng) * tubeR;
+    scatter[i3 + 2] = (rng() + rng() - 1) * 0.28;
 
-    const normX = (pt.x - leftMinX) / leftSpanX;
+    // Cohesive top-to-bottom progression so grains travel together as one ribbon
     const normY = 1.0 - (pt.y - leftMinY) / leftSpanY;
-    // More chaotic staggered arrival
-    const revealParam = Math.min(1, Math.max(0, normX * 0.25 + normY * 0.25 + rng() * 0.5));
+    const normX = (pt.x - leftMinX) / leftSpanX;
+    const revealParam = Math.min(1, Math.max(0, normY * 0.72 + normX * 0.14 + rng() * 0.14));
     const sparkle = sampleSparkle();
 
     partAttr[i4] = 0.0;
@@ -334,9 +321,9 @@ export function createLogoParticleGeometry(logoData, particleCount = 54000) {
     randomAttr[i3 + 2] = rng();
   }
 
-  // --- 1. Right Part of logo.glb (The Butterfly Wing that flies in from the side!) ---
+  // --- 1. Right Part of logo.glb (Butterfly Wing pouring in as a grouped sand ribbon from the right) ---
   for (let k = 0; k < nRight; k++, idx++) {
-    const pt = sampleSoftSurfacePoint(groups.rightPart, rng, 0.038);
+    const pt = sampleSoftSurfacePoint(groups.rightPart, rng, 0.036);
     const i3 = idx * 3;
     const i4 = idx * 4;
 
@@ -344,17 +331,21 @@ export function createLogoParticleGeometry(logoData, particleCount = 54000) {
     positions[i3 + 1] = pt.y;
     positions[i3 + 2] = pt.z;
 
-    // Organic dispersion cloud carried in from the right side
-    const theta = rng() * Math.PI * 2;
-    const phi = Math.acos(2 * rng() - 1);
-    const rad = 0.4 + Math.pow(rng(), 0.7) * 2.2;
-    scatter[i3] = Math.sin(phi) * Math.cos(theta) * rad;
-    scatter[i3 + 1] = Math.cos(phi) * rad * 0.9;
-    scatter[i3 + 2] = Math.sin(phi) * Math.sin(theta) * rad;
-
-    // Inner leading side lands slightly earlier while trailing outer tips stream behind
+    // Tightly grouped ribbon cross-section instead of a spherical cloud!
+    // Funnel all right-wing grains into a cohesive flowing horizontal stream from the right
+    const tubeAng = rng() * Math.PI * 2;
+    const tubeR = Math.pow(rng(), 0.8) * 0.28;
     const normX = (pt.x - rightMinX) / rightSpanX;
-    const revealParam = Math.min(1, Math.max(0, normX * 0.48 + rng() * 0.52));
+    const normY = (pt.y - rightMinY) / rightSpanY;
+
+    // Compress Y toward the stream centerline (y ~ 0.15) while flying so it genuinely looks like a ribbon!
+    const pullToStreamY = (0.18 - pt.y) * 0.68;
+    scatter[i3] = (0.25 + normX * 0.65) * 0.65 + Math.cos(tubeAng) * tubeR * 0.7;
+    scatter[i3 + 1] = pullToStreamY + Math.sin(tubeAng) * tubeR;
+    scatter[i3 + 2] = (rng() + rng() - 1) * 0.26;
+
+    // Grouped wave from inner stem / upper edge outward with small organic stagger
+    const revealParam = Math.min(1, Math.max(0, normX * 0.62 + (1 - normY) * 0.20 + rng() * 0.18));
     const sparkle = sampleSparkle();
 
     partAttr[i4] = 1.0;
@@ -367,7 +358,7 @@ export function createLogoParticleGeometry(logoData, particleCount = 54000) {
     randomAttr[i3 + 2] = rng();
   }
 
-  // --- 2. Top Arc (Strict Left-to-Right Reveal through organic noise wisps) ---
+  // --- 2. Top Arc (Grouped Left-to-Right magic sand ribbon) ---
   for (let k = 0; k < nArc; k++, idx++) {
     const pt = sampleSoftSurfacePoint(groups.arc, rng, 0.028);
     const i3 = idx * 3;
@@ -377,13 +368,14 @@ export function createLogoParticleGeometry(logoData, particleCount = 54000) {
     positions[i3 + 1] = pt.y;
     positions[i3 + 2] = pt.z;
 
-    // Wispy scatter drift along the arc reveal
-    scatter[i3] = -0.45 + (rng() - 0.5) * 0.9;
-    scatter[i3 + 1] = 0.25 + (rng() - 0.5) * 1.1;
-    scatter[i3 + 2] = (rng() - 0.5) * 1.1;
+    // Narrow trailing stream right behind the left-to-right sweep head
+    const tubeAng = rng() * Math.PI * 2;
+    const tubeR = Math.pow(rng(), 0.8) * 0.16;
+    scatter[i3] = -0.65 + Math.cos(tubeAng) * tubeR;
+    scatter[i3 + 1] = 0.12 + Math.sin(tubeAng) * tubeR;
+    scatter[i3 + 2] = (rng() + rng() - 1) * 0.18;
 
-    // Strict left (0.0) -> right (1.0) normalized X with tiny micro-jitter so wave feels dusty, not hard-clipped
-    const uArc = Math.min(1, Math.max(0, (pt.x - arcMinX) / arcSpanX + (rng() - 0.5) * 0.05));
+    const uArc = Math.min(1, Math.max(0, (pt.x - arcMinX) / arcSpanX + (rng() - 0.5) * 0.035));
     const sparkle = sampleSparkle();
 
     partAttr[i4] = 2.0;

@@ -120,7 +120,7 @@ export function createDebugPanel({
     });
 
   fLogo
-    .add(config, 'logoNoiseSpeed', 0.0, 2.0, 0.05)
+    .add(config, 'logoNoiseSpeed', 0.0, 1.5, 0.02)
     .name('Noise Speed')
     .onChange((v) => {
       logoUniforms.uNoiseSpeed.value = v;
