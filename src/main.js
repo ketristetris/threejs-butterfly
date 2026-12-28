@@ -97,35 +97,34 @@ const DEFAULTS = {
   ringScale: 1.0,
   keepDispersedDust: true,
 
-  // 3D Ring Orientation & Own-Axis Spin:
-  // Rot X = +1.48 rad (~85 deg) turns the top rose flower (+Y) directly toward the viewer (+Z)!
+  // 3D Ring Orientation & X-Axis Spin:
+  // Fast spin around X while dropping, decelerating smoothly into very slow X spin once settled
   ringRotX: 1.48,
   ringRotY: 0.0,
   ringRotZ: 0.0,
-  ringEntryPitchOffset: -0.38, // Slight graceful pitch lay-down as it settles
-  ringEntrySpins: 1.0,         // 1 full 360° spin around the rose's own axis while falling
-  ringRestOwnAxis: 0.0,        // Final resting rotation angle around the rose's own axis
-  ringOwnAxisSpin: 0.14,       // Gentle continuous spin around the rose's own axis after landing
+  ringEntrySpinsX: 2.0,        // Fast 2 full rotations around X during drop
+  ringIdleSpinX: 0.12,         // Very slow continuous rotation around X once landed
+  ringRestOwnAxis: 0.0,        // Optional static own-axis angle
   ringFloatAmp: 0.055,
 
-  // 3D Ring Shaders (18K Gold + Diamonds + Studio Lighting)
-  goldTint: '#ffffff',
+  // 3D Ring Shaders (exact user-tuned 18K Gold + Rainbow Diamond + Studio Lighting)
+  goldTint: '#e0c01f',
   goldMetalness: 1.0,
-  goldRoughness: 0.14,
-  goldEnvBoost: 1.55,
-  goldClearcoat: 0.25,
-  diamondIOR: 2.417,
-  diamondTransmission: 0.95,
+  goldRoughness: 0.0,
+  goldEnvBoost: 0.55,
+  goldClearcoat: 0.0,
+  diamondIOR: 1.44,
+  diamondTransmission: 1.0,
   diamondRoughness: 0.0,
-  diamondThickness: 0.65,
-  diamondDispersion: 0.45,
-  diamondEnvBoost: 2.4,
-  diamondSparkleGlow: 0.08,
-  studioExposure: 1.22,
-  keyLightIntensity: 2.5,
-  rimLightIntensity: 2.2,
-  glintLightIntensity: 7.5,
-  glintSpeed: 0.65,
+  diamondThickness: 2.35,
+  diamondDispersion: 1.08,
+  diamondEnvBoost: 5.0,
+  diamondSparkleGlow: 0.0,
+  studioExposure: 1.36,
+  keyLightIntensity: 3.5,
+  rimLightIntensity: 3.7,
+  glintLightIntensity: 12.6,
+  glintSpeed: 2.35,
 
   // Logo Animation (logo.glb — 1 GPU draw call, unified V + right butterfly wing)
   logoTimeline: 0,
@@ -286,7 +285,7 @@ parallaxRig.add(logoPoints);
 // 2. Real 3D Rose Gold & Diamond Ring (public/models/ring.glb)
 // =========================================================================
 let ringController = null;
-let ringOwnSpinAccum = 0;
+let ringIdleSpinXAccum = 0;
 
 function updateRingTransform(dropProgress, elapsed) {
   if (!ringController) return;
@@ -310,19 +309,17 @@ function updateRingTransform(dropProgress, elapsed) {
   const scaleMod = THREE.MathUtils.lerp(0.84, 1.0, Math.min(1, dropEased));
   ringPivot.scale.setScalar(config.ringScale * scaleMod);
 
-  // Outer pivot presents the rose flower directly toward the viewer (+Z)
-  // with a subtle pitch lay-down as it lands softly into its resting angle
-  const entryPitch = (1 - spinEased) * config.ringEntryPitchOffset;
+  // Fast spin around X while falling -> decelerates smoothly into ringRotX (flower facing viewer)
+  // -> seamlessly continues rotating very slowly around the X axis once settled!
+  const entrySpinX = (1 - spinEased) * (-Math.PI * 2 * config.ringEntrySpinsX);
   ringPivot.rotation.set(
-    config.ringRotX + entryPitch,
+    config.ringRotX + entrySpinX + ringIdleSpinXAccum,
     config.ringRotY,
-    config.ringRotZ + Math.sin(elapsed * 0.65) * 0.025 * landed
+    config.ringRotZ
   );
 
-  // Inner spin node spins strictly around the rose flower's OWN center axis (local Y)!
-  // Completes `ringEntrySpins` full turns during the drop, settling smoothly into `ringRestOwnAxis`
-  const entryTurn = (1 - spinEased) * (-Math.PI * 2 * config.ringEntrySpins);
-  ringSpinNode.rotation.set(0, config.ringRestOwnAxis + entryTurn + ringOwnSpinAccum, 0);
+  // Keep inner flower axis at its configured static angle
+  ringSpinNode.rotation.set(0, config.ringRestOwnAxis, 0);
 }
 
 // =========================================================================
@@ -416,7 +413,7 @@ function replayFullSequence() {
   state.disperseTarget = 0;
   state.ringDropCurrent = 0;
   state.ringDropTarget = 0;
-  ringOwnSpinAccum = 0;
+  ringIdleSpinXAccum = 0;
 
   config.logoDisperseProgress = 0;
   config.ringDropProgress = 0;
@@ -444,7 +441,7 @@ function replayRingDropOnly() {
 
   state.ringDropCurrent = 0;
   state.ringDropTarget = 1;
-  ringOwnSpinAccum = 0;
+  ringIdleSpinXAccum = 0;
   config.ringDropProgress = 0;
   setActiveStateButton('ring');
   debugPanel?.refreshAll();
@@ -785,10 +782,11 @@ function animate(now) {
     updateBottomSliderFromState();
   }
 
-  // Gentle post-landing spin around the rose flower's own axis
-  if (state.ringDropCurrent >= 0.92) {
-    const landedWeight = clamp01((state.ringDropCurrent - 0.92) / 0.08);
-    ringOwnSpinAccum += dt * config.ringOwnAxisSpin * landedWeight;
+  // Smoothly blend into very slow continuous X-axis spin as the ring finishes settling
+  if (state.ringDropCurrent > 0.78) {
+    const settleWeight = clamp01((state.ringDropCurrent - 0.78) / 0.22);
+    const smoothWeight = settleWeight * settleWeight * (3 - 2 * settleWeight);
+    ringIdleSpinXAccum += dt * config.ringIdleSpinX * smoothWeight;
   }
   updateRingTransform(state.ringDropCurrent, elapsed);
   studioLighting.update(elapsed, config.glintSpeed);

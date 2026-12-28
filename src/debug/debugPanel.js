@@ -62,14 +62,13 @@ export function createDebugPanel({
   fSeq.add(config, 'ringStartY', 4.0, 14.0, 0.2).name('Ring Start Y');
   fSeq.add(config, 'ringScale', 0.5, 2.0, 0.02).name('Ring Scale');
 
-  // Full 3-axis Orientation + Own-Axis Spin controls
+  // Full 3-axis Orientation + X-Axis Drop & Idle Spin controls
   fSeq.add(config, 'ringRotX', -3.14, 3.14, 0.01).name('Ring Rot X (Pitch)');
   fSeq.add(config, 'ringRotY', -3.14, 3.14, 0.01).name('Ring Rot Y (Yaw)');
   fSeq.add(config, 'ringRotZ', -3.14, 3.14, 0.01).name('Ring Rot Z (Roll)');
-  fSeq.add(config, 'ringEntryPitchOffset', -1.5, 1.5, 0.02).name('Drop Lay-Down Pitch');
-  fSeq.add(config, 'ringEntrySpins', -3.0, 3.0, 0.1).name('Drop Axis Spins');
-  fSeq.add(config, 'ringRestOwnAxis', -3.14, 3.14, 0.01).name('Rest Own-Axis Angle');
-  fSeq.add(config, 'ringOwnAxisSpin', -2.0, 2.0, 0.02).name('Idle Own-Axis Spin');
+  fSeq.add(config, 'ringEntrySpinsX', -5.0, 5.0, 0.1).name('Drop X Spins (Fast)');
+  fSeq.add(config, 'ringIdleSpinX', -1.5, 1.5, 0.01).name('Idle X Spin (Slow)');
+  fSeq.add(config, 'ringRestOwnAxis', -3.14, 3.14, 0.01).name('Flower Roll Angle');
   fSeq.add(config, 'ringFloatAmp', 0.0, 0.3, 0.005).name('Ring Float Amp');
   fSeq.add(config, 'keepDispersedDust').name('Keep Dust Behind Ring');
 
