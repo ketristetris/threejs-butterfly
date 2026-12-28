@@ -218,20 +218,42 @@ scene.add(parallaxRig);
 // Studio jewelry lighting & PMREM environment reflections
 const studioLighting = createJewelryStudioLighting(renderer, scene, config, isMobileDevice);
 
+function getResponsiveFraming(width, height) {
+  const aspect = width / Math.max(1, height);
+  const tanHalfV = Math.tan(THREE.MathUtils.degToRad(config.cameraFov * 0.5));
+  const desktopZ = 8.6;
+
+  // On portrait/narrow screens, pull camera back so 5.2-unit logo & 3.55-unit ring fit with generous margins
+  const desiredHorizSpan = aspect < 0.75 ? 6.6 : 6.2;
+  const zForWidth = (desiredHorizSpan * 0.5) / (tanHalfV * Math.max(aspect, 0.36));
+  const cameraZ = Math.max(desktopZ, Math.min(zForWidth, 16.2));
+
+  // Ensure the 3D ring ALWAYS starts cleanly above the top edge even on tall 20:9 phone displays
+  const visibleHalfH = cameraZ * tanHalfV;
+  const ringStartY = Math.max(config.ringStartY, visibleHalfH + 2.4);
+
+  // Subtle particle size lift when camera is further back on portrait phones
+  const particleSizeScale = cameraZ > desktopZ ? Math.min(1.22, Math.sqrt(cameraZ / desktopZ) * 0.92) : 1.0;
+
+  return { aspect, cameraZ, ringStartY, particleSizeScale };
+}
+
+let responsiveFrame = getResponsiveFraming(window.innerWidth, window.innerHeight);
+
 const camera = new THREE.PerspectiveCamera(
   config.cameraFov,
-  window.innerWidth / window.innerHeight,
+  responsiveFrame.aspect,
   0.1,
   60
 );
-camera.position.set(0, 0.18, 8.6);
+camera.position.set(0, 0.18, responsiveFrame.cameraZ);
 
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.055;
 controls.enablePan = false;
-controls.minDistance = 3.0;
-controls.maxDistance = 16.0;
+controls.minDistance = responsiveFrame.aspect < 0.8 ? 5.5 : 3.0;
+controls.maxDistance = 24.0;
 controls.autoRotate = config.logoAutoRotate;
 controls.autoRotateSpeed = config.autoRotateSpeed;
 
@@ -241,7 +263,7 @@ controls.autoRotateSpeed = config.autoRotateSpeed;
 const logoUniforms = {
   uTime: { value: 0 },
   uPixelRatio: { value: config.pixelRatio },
-  uBaseSize: { value: config.baseSize },
+  uBaseSize: { value: config.baseSize * responsiveFrame.particleSizeScale },
   uAlphaMult: { value: config.alphaMult },
   uGlowBoost: { value: config.glowBoost },
   uShimmerSpeed: { value: config.shimmerSpeed },
@@ -314,9 +336,13 @@ function updateRingTransform(dropProgress, elapsed) {
   const spinEased = easeOutQuint(dropProgress);
   const landed = clamp01((dropProgress - 0.84) / 0.16);
 
-  // Smooth descent from top (ringStartY) to center (0) + subtle velvet float once settled
+  // Smooth descent from top (responsive startY above viewport) to center (0) + subtle float
   const floatY = Math.sin(elapsed * 1.15) * config.ringFloatAmp * landed;
-  ringPivot.position.set(0, THREE.MathUtils.lerp(config.ringStartY, 0, dropEased) + floatY, 0);
+  ringPivot.position.set(
+    0,
+    THREE.MathUtils.lerp(responsiveFrame.ringStartY, 0, dropEased) + floatY,
+    0
+  );
 
   // Graceful scale-in as the ring drops into the focal plane
   const scaleMod = THREE.MathUtils.lerp(0.84, 1.0, Math.min(1, dropEased));
@@ -576,7 +602,8 @@ function rebuildLogoParticles(count = config.logoParticleCount) {
 }
 
 function resetCamera() {
-  camera.position.set(0, 0.18, 8.6);
+  responsiveFrame = getResponsiveFraming(window.innerWidth, window.innerHeight);
+  camera.position.set(0, 0.18, responsiveFrame.cameraZ);
   controls.target.set(0, 0, 0);
   controls.update();
 }
@@ -671,13 +698,23 @@ window.addEventListener('pointerleave', () => {
 window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const prevZ = responsiveFrame.cameraZ;
+  responsiveFrame = getResponsiveFraming(w, h);
 
-  camera.aspect = w / h;
+  camera.aspect = responsiveFrame.aspect;
   camera.updateProjectionMatrix();
+
+  // Keep user's orbit direction while smoothly adapting camera distance to new viewport ratio
+  if (Math.abs(responsiveFrame.cameraZ - prevZ) > 0.05) {
+    const dir = camera.position.clone().sub(controls.target).normalize();
+    camera.position.copy(controls.target).addScaledVector(dir, responsiveFrame.cameraZ);
+  }
+  controls.minDistance = responsiveFrame.aspect < 0.8 ? 5.5 : 3.0;
 
   renderer.setPixelRatio(config.pixelRatio);
   renderer.setSize(w, h);
   logoUniforms.uPixelRatio.value = config.pixelRatio;
+  logoUniforms.uBaseSize.value = config.baseSize * responsiveFrame.particleSizeScale;
 });
 
 // --- Visibility-Aware Optimized Render Loop ---

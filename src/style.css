@@ -257,23 +257,84 @@ body {
 
 @media (max-width: 768px) {
   .hud-top {
-    top: 14px;
-    left: 14px;
-    right: 14px;
+    top: max(12px, env(safe-area-inset-top));
+    left: 12px;
+    right: 12px;
+  }
+
+  .brand {
+    padding: 5px 10px;
+    gap: 7px;
+  }
+
+  .brand-dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .brand-title {
+    font-size: 11.5px;
   }
 
   .perf-badge {
     display: none !important;
   }
 
+  .hud-bottom {
+    bottom: max(14px, env(safe-area-inset-bottom));
+    gap: 6px;
+    max-width: calc(100vw - 20px);
+  }
+
   .controls-panel {
     flex-wrap: wrap;
-    border-radius: 18px;
-    padding: 10px 12px;
-    gap: 10px;
+    border-radius: 16px;
+    padding: 7px 10px;
+    gap: 7px 9px;
+  }
+
+  .btn-group {
+    gap: 2px;
+  }
+
+  .ctrl-btn {
+    font-size: 11.5px;
+    padding: 5px 9px;
+  }
+
+  .slider-wrap {
+    gap: 6px;
+  }
+
+  .slider-wrap label {
+    font-size: 11px;
+  }
+
+  #morph-slider {
+    width: 78px;
+  }
+
+  .palette-group {
+    gap: 6px;
+  }
+
+  .swatch {
+    width: 15px;
+    height: 15px;
+  }
+
+  .hint {
+    font-size: 10px;
+    opacity: 0.65;
   }
 
   .divider {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .hint-desktop {
     display: none;
   }
 }
