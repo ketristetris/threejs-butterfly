@@ -123,7 +123,7 @@ const DEFAULTS = {
   goldRoughness: 0.0,
   goldEnvBoost: 0.55,
   goldClearcoat: 0.0,
-  diamondMetalness: isMobileDevice ? 1.0 : 0.0,
+  diamondMetalness: isMobileDevice ? 1.0 : 0.24,
   diamondColorBoost: isMobileDevice ? 1.2 : 1.0,
   diamondClearcoat: 1.0,
   diamondIOR: isMobileDevice ? 2.417 : 1.44,
