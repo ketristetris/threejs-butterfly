@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Three.js Butterfly → Ring — GPU Particle Morph</title>
+    <title>Three.js Butterfly & Logo — GPU Particle Morph</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -24,9 +24,9 @@
         <div class="perf-badge" id="perf-badge" aria-live="polite">
           <span id="perf-fps">60 FPS</span>
           <span class="sep">·</span>
-          <span id="perf-count">54k GPU pts</span>
+          <span id="perf-count">60k GPU pts</span>
           <span class="sep">·</span>
-          <span>1 draw call</span>
+          <span id="perf-draws">2 draw calls</span>
         </div>
 
         <button
@@ -44,7 +44,10 @@
     <div class="hud-bottom">
       <div class="controls-panel">
         <div class="btn-group" role="group" aria-label="Shape state">
-          <button class="ctrl-btn active" data-state="butterfly" id="btn-butterfly">
+          <button class="ctrl-btn active" data-state="logo" id="btn-logo">
+            Logo
+          </button>
+          <button class="ctrl-btn" data-state="butterfly" id="btn-butterfly">
             Butterfly
           </button>
           <button class="ctrl-btn" data-state="ring" id="btn-ring">
@@ -56,7 +59,7 @@
           <button
             class="ctrl-btn icon-btn"
             id="btn-replay"
-            title="Replay full sequence: Nebula → Butterfly → Ring (Space)"
+            title="Replay active animation sequence (Space)"
           >
             Replay
           </button>
@@ -73,7 +76,7 @@
             max="1"
             step="0.001"
             value="0"
-            aria-label="Morph sequence progress: Dispersed to Butterfly to Ring"
+            aria-label="Animation progress"
           />
         </div>
 

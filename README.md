@@ -1,13 +1,15 @@
-# Three.js Butterfly → Ring — GPU Particle Morph
+# Three.js Butterfly & Logo — GPU Particle Morph
 
-An optimized Three.js WebGL particle animation where tens of thousands of GPU-driven glowing particles swirl out of a cosmic nebula into a living 3D butterfly, and then seamlessly morph into a sculpted, rotating 3D ring.
+An optimized Three.js WebGL particle showcase featuring a 3-stage `logo.glb` reveal animation (left strokes forming from small particles → 3D butterfly launching from the right wing → top arc revealing left-to-right) alongside the interactive **Butterfly → Ring** particle morph.
 
 ## Highlights
 
-- **100% GPU-animated (`ShaderMaterial`)** — nebula assembly, organic butterfly wing flapping, swirling butterfly-to-ring transformation, and 3D cursor repulsion all run in custom GLSL shaders with zero per-frame CPU buffer updates.
-- **Single draw call** — renders 25k–54k particles (adaptively scaled to hardware, configurable up to 100k in the debug window) in a single `THREE.Points` draw call.
-- **Automatic sequence (`Nebula → Butterfly → Ring`)** — forms the 3D butterfly, showcases its wingbeat, then streams particles into a sculpted beveled 3D ring with sparkling micro-pavé accents.
-- **Full Debug Settings window (`lil-gui`)** — toggle with the **Debug** button or `D` / `H` key to tune particle count, size, brightness, morph speeds, wing physics, ring tilt/spin/scale, custom colors, background gradient, cursor repulsion, and camera FOV live.
+- **3D Logo Sequence (`public/models/logo.glb`)**:
+  1. Two leftmost diagonal strokes gradually assemble from tiny drifting particles.
+  2. The right butterfly-wing part of `logo.glb` materializes while a living, flapping 3D particle butterfly swoops out from the right side.
+  3. The top arc sweeps smoothly from left to right with a champagne-gold highlight.
+- **100% GPU-animated (`ShaderMaterial`)** — runs in 1–2 draw calls with zero per-frame CPU buffer updates.
+- **Full Debug Settings window (`lil-gui`)** — press **Debug** or `D` / `H` to tune every stage of the **Logo Animation**, butterfly flight trajectory, arc sweep feather, particle count, colors, background, and camera.
 
 ## Getting Started
 
@@ -22,7 +24,3 @@ npm run dev
 npm run build
 npm run preview
 ```
-
-## GitHub Pages Deployment
-
-A GitHub Actions workflow (`.github/workflows/deploy.yml`) is included. Enable **Settings → Pages → Source: GitHub Actions** once in the repository settings, and every push to `main` deploys automatically.
